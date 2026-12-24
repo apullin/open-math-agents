@@ -1,373 +1,268 @@
 import OMAStatements.S_mo_245767
-import Mathlib
 
-open Filter MeasureTheory OMA.S_mo_245767
+-- Problem: mo-245767
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
-private lemma deriv2_log_sum_sq (a x : ℝ) (hp : 0 < x ^ 2 + a) :
-    deriv (deriv (fun s : ℝ => Real.log (s ^ 2 + a))) x =
-    2 * (a - x ^ 2) / (x ^ 2 + a) ^ 2 := by
-  have hd1 : ∀ s : ℝ, 0 < s ^ 2 + a →
-      deriv (fun u : ℝ => Real.log (u ^ 2 + a)) s = 2 * s / (s ^ 2 + a) := by
-    intro s hs
-    have hq : HasDerivAt (fun u : ℝ => u ^ 2 + a) (2 * s) s := by
-      simpa [mul_comm] using ((hasDerivAt_id' s).pow 2).add_const a
-    exact (hq.log hs.ne').deriv
-  have hev : deriv (fun u : ℝ => Real.log (u ^ 2 + a)) =ᶠ[nhds x] fun s => 2 * s / (s ^ 2 + a) :=
-    Filter.eventually_of_mem ((isOpen_lt continuous_const ((continuous_pow 2).add continuous_const)).mem_nhds hp) hd1
-  have h1 : HasDerivAt (fun s : ℝ => 2 * s) 2 x := by simpa using (hasDerivAt_id' x).const_mul 2
-  have h2 : HasDerivAt (fun s : ℝ => s ^ 2 + a) (2 * x) x := by
-    simpa [mul_comm] using ((hasDerivAt_id' x).pow 2).add_const a
-  rw [(h1.div h2 hp.ne' |>.congr_of_eventuallyEq hev).deriv]
-  field_simp [hp.ne']; ring
+open OMA.S_mo_245767 Filter MeasureTheory
+open scoped Topology
+noncomputable section
 
-private lemma deriv2_log_neg_log_sum_sq (a x : ℝ) (h0 : 0 < x ^ 2 + a) (h1 : x ^ 2 + a < 1) :
-    deriv (deriv (fun s : ℝ => Real.log (-Real.log (s ^ 2 + a)))) x =
-    (2 * (x ^ 2 - a) * (-Real.log (x ^ 2 + a)) - 4 * x ^ 2) /
-      ((x ^ 2 + a) ^ 2 * (-Real.log (x ^ 2 + a)) ^ 2) := by
-  have hd1 : ∀ s : ℝ, 0 < s ^ 2 + a → s ^ 2 + a < 1 →
-      deriv (fun u : ℝ => Real.log (-Real.log (u ^ 2 + a))) s =
-      -2 * s / ((s ^ 2 + a) * (-Real.log (s ^ 2 + a))) := by
-    intro s hs0 hs1
-    have hnl : 0 < -Real.log (s ^ 2 + a) := neg_pos.mpr (Real.log_neg hs0 hs1)
-    have hq : HasDerivAt (fun u : ℝ => u ^ 2 + a) (2 * s) s := by
-      simpa [mul_comm] using ((hasDerivAt_id' s).pow 2).add_const a
-    have hl := (hq.log hs0.ne').neg.log hnl.ne'
-    have hld : deriv (fun u : ℝ => Real.log (-Real.log (u ^ 2 + a))) s =
-        -(2 * s / (s ^ 2 + a)) / (-Real.log (s ^ 2 + a)) := hl.deriv
-    rw [hld]; field_simp [hs0.ne', hnl.ne']
-  have hopen : IsOpen {s : ℝ | 0 < s ^ 2 + a ∧ s ^ 2 + a < 1} :=
-    (isOpen_lt continuous_const ((continuous_pow 2).add continuous_const)).inter
-      (isOpen_lt ((continuous_pow 2).add continuous_const) continuous_const)
-  have hev : deriv (fun u : ℝ => Real.log (-Real.log (u ^ 2 + a))) =ᶠ[nhds x]
-      fun s => -2 * s / ((s ^ 2 + a) * (-Real.log (s ^ 2 + a))) :=
-    Filter.eventually_of_mem (hopen.mem_nhds ⟨h0, h1⟩) fun s hs => hd1 s hs.1 hs.2
-  have hnl : 0 < -Real.log (x ^ 2 + a) := neg_pos.mpr (Real.log_neg h0 h1)
-  have hl_ne : Real.log (x ^ 2 + a) ≠ 0 := by linarith
-  have hnum : HasDerivAt (fun s : ℝ => -2 * s) (-2) x := by simpa using (hasDerivAt_id' x).const_mul (-2)
-  have hq : HasDerivAt (fun s : ℝ => s ^ 2 + a) (2 * x) x := by
-    simpa [mul_comm] using ((hasDerivAt_id' x).pow 2).add_const a
-  have hnl_d : HasDerivAt (fun s : ℝ => -Real.log (s ^ 2 + a)) (-(2 * x / (x ^ 2 + a))) x :=
-    (hq.log h0.ne').neg
-  have hden : HasDerivAt (fun s : ℝ => (s ^ 2 + a) * (-Real.log (s ^ 2 + a)))
-      (2 * x * (-Real.log (x ^ 2 + a)) + (x ^ 2 + a) * (-(2 * x / (x ^ 2 + a)))) x :=
-    hq.mul hnl_d
-  have hqd := (hnum.div hden (mul_pos h0 hnl).ne').congr_of_eventuallyEq hev
-  rw [hqd.deriv]
-  field_simp [h0.ne', hnl.ne', hl_ne]; ring
+private lemma coordSecond (F G : ℝ → ℝ) (x b d : ℝ)
+    (h : ∀ᶠ s in 𝓝 (x ^ 2 + b), HasDerivAt F (G s) s)
+    (hd : HasDerivAt G d (x ^ 2 + b)) :
+    deriv (deriv (fun t => F (t ^ 2 + b))) x =
+      d * (2 * x) ^ 2 + 2 * G (x ^ 2 + b) := by
+  have hs (t : ℝ) : HasDerivAt (fun u => u ^ 2 + b) (2 * t) t := by
+    simpa using ((hasDerivAt_id' t).pow 2).add_const b
+  have he : deriv (fun t => F (t ^ 2 + b)) =ᶠ[𝓝 x]
+      fun t => G (t ^ 2 + b) * (2 * t) := by
+    filter_upwards [(hs x).continuousAt.eventually h] with t ht
+    exact (ht.comp t (hs t)).deriv
+  rw [he.deriv_eq]
+  refine Eq.trans ((hd.comp x (hs x)).fun_mul ((hasDerivAt_id' x).const_mul 2)).deriv ?_
+  simp only [Function.comp_apply]
+  ring
 
-private lemma lap2_log_r2 (p : ℝ × ℝ) (h0 : 0 < p.1 ^ 2 + p.2 ^ 2) :
-    lap2 (fun q => Real.log (q.1 ^ 2 + q.2 ^ 2)) p = 0 := by
-  rw [lap2,
-    deriv2_log_sum_sq (p.2 ^ 2) p.1 h0,
-    show (fun y : ℝ => Real.log (p.1 ^ 2 + y ^ 2)) = fun y => Real.log (y ^ 2 + p.1 ^ 2) by ext y; ring_nf,
-    deriv2_log_sum_sq (p.1 ^ 2) p.2 (by linarith),
-    add_comm (p.2 ^ 2) (p.1 ^ 2)]
-  field_simp [h0.ne']; ring
+private lemma radialLap (F G : ℝ → ℝ) (x y d : ℝ)
+    (h : ∀ᶠ s in 𝓝 (x ^ 2 + y ^ 2), HasDerivAt F (G s) s)
+    (hd : HasDerivAt G d (x ^ 2 + y ^ 2)) :
+    lap2 (fun q => F (q.1 ^ 2 + q.2 ^ 2)) (x, y) =
+      4 * (d * (x ^ 2 + y ^ 2) + G (x ^ 2 + y ^ 2)) := by
+  unfold lap2
+  dsimp only
+  rw [coordSecond F G x (y ^ 2) d h hd]
+  simp_rw [add_comm (x ^ 2)]
+  rw [add_comm (x ^ 2)] at h hd
+  rw [coordSecond F G y (x ^ 2) d h hd]
+  ring
 
-private lemma lap2_log_neg_log_r2 (p : ℝ × ℝ) (h0 : 0 < p.1 ^ 2 + p.2 ^ 2) (h1 : p.1 ^ 2 + p.2 ^ 2 < 1) :
-    lap2 (fun q => Real.log (-Real.log (q.1 ^ 2 + q.2 ^ 2))) p =
-    -4 / ((p.1 ^ 2 + p.2 ^ 2) * (-Real.log (p.1 ^ 2 + p.2 ^ 2)) ^ 2) := by
-  have hnl : 0 < -Real.log (p.1 ^ 2 + p.2 ^ 2) := neg_pos.mpr (Real.log_neg h0 h1)
-  rw [lap2,
-    deriv2_log_neg_log_sum_sq (p.2 ^ 2) p.1 h0 h1,
-    show (fun y : ℝ => Real.log (-Real.log (p.1 ^ 2 + y ^ 2))) = fun y => Real.log (-Real.log (y ^ 2 + p.1 ^ 2)) by
-      ext y; ring_nf,
-    deriv2_log_neg_log_sum_sq (p.1 ^ 2) p.2 (by linarith) (by linarith)]
-  have hcomm : p.2 ^ 2 + p.1 ^ 2 = p.1 ^ 2 + p.2 ^ 2 := add_comm _ _
-  rw [hcomm]
-  field_simp [h0.ne', hnl.ne']; ring
+-- The constant and log terms cancel in the radial Laplacian.
+private lemma logLap (F : ℝ → ℝ) (x y c a b : ℝ)
+    (hs : 0 < x ^ 2 + y ^ 2) (ht : x ^ 2 + y ^ 2 < 1)
+    (he : ∀ s : ℝ, 0 < s → s < 1 →
+      F s = c + a * Real.log s + b * Real.log (-(Real.log s / 2))) :
+    lap2 (fun q => F (q.1 ^ 2 + q.2 ^ 2)) (x, y) =
+      -b / ((x ^ 2 + y ^ 2) * (-Real.log (Real.sqrt (x ^ 2 + y ^ 2))) ^ 2) := by
+  let G := fun s : ℝ => (a + b / Real.log s) / s
+  have hG (s : ℝ) (h : 0 < s) (h' : s < 1) : HasDerivAt F (G s) s := by
+    have hl := Real.log_neg h h'
+    have d := (hasDerivAt_id' s).log h.ne'
+    have e : F =ᶠ[𝓝 s] fun u => c + a * Real.log u + b * Real.log (-(Real.log u / 2)) := by
+      filter_upwards [Ioi_mem_nhds h, Iio_mem_nhds h'] with u hu hv using he u hu hv
+    apply HasDerivAt.congr_of_eventuallyEq _ e
+    have hn : -(Real.log s / 2) ≠ 0 := by linarith
+    convert (((d.const_mul a).const_add c).fun_add
+      ((((d.div_const 2).neg).log hn).const_mul b)) using 1
+    all_goals dsimp [G] <;> field_simp [hl.ne] <;> ring
+  have hnear : ∀ᶠ s in 𝓝 (x ^ 2 + y ^ 2), HasDerivAt F (G s) s := by
+    filter_upwards [Ioi_mem_nhds hs, Iio_mem_nhds ht] with s h h' using hG s h h'
+  have hl := (Real.log_neg hs ht).ne
+  have d := hasDerivAt_id' (x ^ 2 + y ^ 2)
+  have dg := (((hasDerivAt_const _ b).fun_div (d.log hs.ne') hl).const_add a).fun_div d hs.ne'
+  rw [radialLap F G x y _ hnear dg, Real.log_sqrt hs.le]
+  dsimp [G]
+  field_simp
+  ring
 
-private lemma lap2_add_congr (f g : ℝ × ℝ → ℝ) (p : ℝ × ℝ)
-    (hf : ContDiffAt ℝ 2 f p) (hg : ContDiffAt ℝ 2 g p) :
-    lap2 (fun q => f q + g q) p = lap2 f p + lap2 g p := by
-  have h2 : ∀ (u v : ℝ → ℝ) (x : ℝ), ContDiffAt ℝ 2 u x → ContDiffAt ℝ 2 v x →
-      deriv (deriv (fun s => u s + v s)) x = deriv (deriv u) x + deriv (deriv v) x := by
-    intro u v x hu hv
-    have hev_u : ∀ᶠ s in nhds x, DifferentiableAt ℝ u s :=
-      (hu.eventually (by simp)).mono fun s hs => (hs.differentiableAt (by norm_num))
-    have hev_v : ∀ᶠ s in nhds x, DifferentiableAt ℝ v s :=
-      (hv.eventually (by simp)).mono fun s hs => (hs.differentiableAt (by norm_num))
-    have hev : deriv (fun s => u s + v s) =ᶠ[nhds x] fun s => deriv u s + deriv v s :=
-      (hev_u.and hev_v).mono fun s ⟨hsu, hsv⟩ => deriv_add hsu hsv
-    rw [hev.deriv_eq]
-    have hdu : DifferentiableAt ℝ (deriv u) x :=
-      (hu.derivWithin (m := 1) (by norm_num)).differentiableAt (by norm_num)
-    have hdv : DifferentiableAt ℝ (deriv v) x :=
-      (hv.derivWithin (m := 1) (by norm_num)).differentiableAt (by norm_num)
-    exact deriv_add hdu hdv
-  have hfx : ContDiffAt ℝ 2 (fun x => f (x, p.2)) p.1 :=
-    hf.comp p.1 (contDiff_id.prodMk contDiff_const).contDiffAt
-  have hgx : ContDiffAt ℝ 2 (fun x => g (x, p.2)) p.1 :=
-    hg.comp p.1 (contDiff_id.prodMk contDiff_const).contDiffAt
-  have hfy : ContDiffAt ℝ 2 (fun y => f (p.1, y)) p.2 :=
-    hf.comp p.2 (contDiff_const.prodMk contDiff_id).contDiffAt
-  have hgy : ContDiffAt ℝ 2 (fun y => g (p.1, y)) p.2 :=
-    hg.comp p.2 (contDiff_const.prodMk contDiff_id).contDiffAt
-  simp only [lap2, h2 _ _ p.1 hfx hgx, h2 _ _ p.2 hfy hgy]; ring
+private lemma curvature : ∀ (ℓ m : ℝ) (p : ℝ × ℝ),
+    0 < m → 0 < p.1 ^ 2 + p.2 ^ 2 → p.1 ^ 2 + p.2 ^ 2 < 1 →
+    lap2 (fun q => Real.log (q.1 ^ 2 + q.2 ^ 2)) p = 0 ∧
+    lap2 (fun q => Real.log (poincWt ℓ m q)) p =
+    -m / ((p.1 ^ 2 + p.2 ^ 2) * (-Real.log (Real.sqrt (p.1 ^ 2 + p.2 ^ 2))) ^ 2) ∧
+    -(1 / 4 : ℝ) * lap2 (fun q => Real.log (poincWt ℓ m q)) p = poincOmega m p ∧
+    0 < poincOmega m p ∧
+    -(1 / (4 * poincOmega m p)) * lap2 (fun q => Real.log (poincOmega m q)) p = -2 / m := by
+  rintro a m ⟨x, y⟩ hm hs ht
+  dsimp only at hs ht ⊢
+  have hp (s : ℝ) (h : 0 < s) (h' : s < 1) : 0 < -Real.log (Real.sqrt s) := by
+    rw [Real.log_sqrt h.le]
+    linarith [Real.log_neg h h']
+  have hw := logLap (fun s => Real.log (s ^ a * (-Real.log (Real.sqrt s)) ^ m))
+    x y 0 a m hs ht (by
+      intro s h h'
+      have hl := hp s h h'
+      rw [Real.log_mul (Real.rpow_pos_of_pos h _).ne' (Real.rpow_pos_of_pos hl _).ne',
+        Real.log_rpow h, Real.log_rpow hl, Real.log_sqrt h.le, zero_add])
+  have hω := logLap (fun s => Real.log (m / (4 * s * (-Real.log (Real.sqrt s)) ^ 2)))
+    x y (Real.log m - Real.log 4) (-1) (-2) hs ht (by
+      intro s h h'
+      have hl := hp s h h'
+      rw [Real.log_div hm.ne' (by positivity), Real.log_mul (by positivity) (by positivity),
+        Real.log_mul (by norm_num) h.ne', Real.log_pow, Real.log_sqrt h.le]
+      push_cast
+      ring)
+  have hl := hp _ hs ht
+  have hne : Real.log (Real.sqrt (x ^ 2 + y ^ 2)) ≠ 0 := by linarith
+  unfold poincWt poincOmega
+  dsimp only
+  refine ⟨?_, hw, ?_, ?_, ?_⟩
+  · simpa using logLap Real.log x y 0 1 0 hs ht (by intros; ring)
+  · rw [hw]
+    field_simp [hne] <;> ring
+  · positivity
+  · rw [hω]
+    field_simp [hne] <;> ring
 
-private lemma lap2_const_mul (c : ℝ) (f : ℝ × ℝ → ℝ) (p : ℝ × ℝ) :
-    lap2 (fun q => c * f q) p = c * lap2 f p := by
-  simp only [lap2]
-  have hx : deriv (fun x => c * f (x, p.2)) = fun x => c * deriv (fun u => f (u, p.2)) x := by
-    ext x; exact deriv_const_mul_field c
-  have hy : deriv (fun y => c * f (p.1, y)) = fun y => c * deriv (fun u => f (p.1, u)) y := by
-    ext y; exact deriv_const_mul_field c
-  rw [hx, hy, deriv_const_mul_field c, deriv_const_mul_field c]; ring
+private lemma negLogTop : Tendsto (fun r : ℝ => -Real.log r) (𝓝[>] 0) atTop :=
+  tendsto_neg_atBot_atTop.comp Real.tendsto_log_nhdsGT_zero
 
-private lemma lap2_congr_nhds (f g : ℝ × ℝ → ℝ) (p : ℝ × ℝ) (hev : f =ᶠ[nhds p] g) :
-    lap2 f p = lap2 g p := by
-  have hx : deriv (fun x => f (x, p.2)) =ᶠ[nhds p.1] deriv (fun x => g (x, p.2)) := by
-    have hcont : Continuous (fun x : ℝ => (x, p.2)) := by fun_prop
-    have hev1 : ∀ᶠ x in nhds p.1, f =ᶠ[nhds (x, p.2)] g :=
-      hcont.continuousAt.tendsto.eventually (hev.eventually_nhds)
-    exact hev1.mono fun x hx =>
-      Filter.EventuallyEq.deriv_eq (hcont.continuousAt.tendsto.eventually hx)
-  have hy : deriv (fun y => f (p.1, y)) =ᶠ[nhds p.2] deriv (fun y => g (p.1, y)) := by
-    have hcont : Continuous (fun y : ℝ => (p.1, y)) := by fun_prop
-    have hev1 : ∀ᶠ y in nhds p.2, f =ᶠ[nhds (p.1, y)] g :=
-      hcont.continuousAt.tendsto.eventually (hev.eventually_nhds)
-    exact hev1.mono fun y hy =>
-      Filter.EventuallyEq.deriv_eq (hcont.continuousAt.tendsto.eventually hy)
-  rw [lap2, lap2, hx.deriv_eq, hy.deriv_eq]
+private lemma logGrowth : ∀ (α m : ℝ), 0 < α →
+    Tendsto (fun r : ℝ => r ^ α * (-Real.log r) ^ m) (𝓝[>] 0) (𝓝 0) ∧
+    (0 < m → Tendsto (fun r : ℝ => (-Real.log r) ^ m) (𝓝[>] 0) atTop) := by
+  intro α m ha
+  refine ⟨?_, fun hm => (tendsto_rpow_atTop hm).comp negLogTop⟩
+  apply ((tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero m α ha).comp negLogTop).congr'
+  filter_upwards [self_mem_nhdsWithin] with r hr
+  change 0 < r at hr
+  simp only [Function.comp_apply, Real.rpow_def_of_pos hr, neg_mul_neg]
+  rw [mul_comm α, mul_comm]
+
+private lemma cuspArea : ∀ (ε R : ℝ), 0 < ε → ε ≤ R → R < 1 →
+    (∫ r in ε..R, 1 / (r * (-Real.log r) ^ 2)) = 1 / (-Real.log R) - 1 / (-Real.log ε) := by
+  intro ε R he her hr
+  have mem (x : ℝ) (hx : x ∈ Set.uIcc ε R) : 0 < x ∧ x < 1 := by
+    rw [Set.uIcc_of_le her] at hx
+    exact ⟨he.trans_le hx.1, hx.2.trans_lt hr⟩
+  apply intervalIntegral.integral_eq_sub_of_hasDerivAt (f := fun x => 1 / (-Real.log x))
+  · intro x hx
+    obtain ⟨hp, hq⟩ := mem x hx
+    have hl := (Real.log_neg hp hq).ne
+    have hd := (hasDerivAt_const x (1 : ℝ)).fun_div
+      ((hasDerivAt_id' x).log hp.ne').neg (neg_ne_zero.mpr hl)
+    have he : 1 / (x * (-Real.log x) ^ 2) =
+        (0 * (-Real.log x) - 1 * (-(1 / x))) / (-Real.log x) ^ 2 := by
+      field_simp
+      ring
+    rw [he]
+    exact hd
+  · apply ContinuousOn.intervalIntegrable
+    intro x hx
+    obtain ⟨hp, hq⟩ := mem x hx
+    have hl := (Real.log_neg hp hq).ne
+    apply ContinuousAt.continuousWithinAt
+    exact continuousAt_const.div (continuousAt_id.mul
+      ((Real.continuousAt_log hp.ne').neg.pow 2))
+      (mul_ne_zero hp.ne' (pow_ne_zero _ (neg_ne_zero.mpr hl)))
+
+private lemma cuspLimit : ∀ (R : ℝ), 0 < R → R < 1 →
+    Tendsto (fun ε : ℝ => ∫ r in ε..R, 1 / (r * (-Real.log r) ^ 2))
+    (𝓝[>] 0) (nhds (1 / (-Real.log R))) := by
+  intro R hR hr
+  have h := tendsto_inv_atTop_zero.comp negLogTop
+  have ht := (tendsto_const_nhds (x := 1 / (-Real.log R))).sub h
+  rw [sub_zero] at ht
+  apply ht.congr'
+  filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds hR)]
+    with ε he her
+  rw [cuspArea ε R he (le_of_lt her) hr, one_div (-Real.log ε)]
+  rfl
+
+private lemma kawProperties : ∀ (n : ℕ) (k : ℝ) (w : Fin n → ℝ) (f g : Fin n → ℂ) (c : ℂ),
+    0 < k → (∀ j, 0 ≤ w j) → 0 ≤ kawMod n k w f ∧
+    kawMod n k w (fun j => c * f j) = ‖c‖ ^ 2 * kawMod n k w f ∧
+    ((∀ j, ‖f j‖ ≤ ‖g j‖) → kawMod n k w f ≤ kawMod n k w g) ∧
+    ((∃ j, 0 < w j ∧ f j ≠ 0) → 0 < kawMod n k w f) := by
+  intro n k w f g c hk hw
+  have hwf (j : Fin n) : 0 ≤ w j * ‖f j‖ ^ (2 / k) :=
+    mul_nonneg (hw j) (Real.rpow_nonneg (norm_nonneg _) _)
+  have hn := Finset.sum_nonneg (s := Finset.univ) (fun j _ => hwf j)
+  unfold kawMod
+  refine ⟨Real.rpow_nonneg hn _, ?_, ?_, ?_⟩
+  · have he (j : Fin n) : w j * ‖c * f j‖ ^ (2 / k) =
+        ‖c‖ ^ (2 / k) * (w j * ‖f j‖ ^ (2 / k)) := by
+      rw [norm_mul, Real.mul_rpow (norm_nonneg _) (norm_nonneg _)]
+      ring
+    simp_rw [he]
+    rw [← Finset.mul_sum, Real.mul_rpow (by positivity) hn,
+      ← Real.rpow_mul (norm_nonneg _), div_mul_cancel₀ _ hk.ne', Real.rpow_two]
+  · intro h
+    exact Real.rpow_le_rpow hn (Finset.sum_le_sum fun j _ =>
+      mul_le_mul_of_nonneg_left
+        (Real.rpow_le_rpow (norm_nonneg _) (h j) (by positivity)) (hw j)) hk.le
+  · rintro ⟨j, hwj, hfj⟩
+    exact Real.rpow_pos_of_pos (Finset.sum_pos' (fun i _ => hwf i)
+      ⟨j, Finset.mem_univ _, mul_pos hwj
+        (Real.rpow_pos_of_pos (norm_pos_iff.mpr hfj) _)⟩) _
+
+-- Cauchy–Schwarz controls the square of the weighted first derivative.
+private lemma varianceBound {n : ℕ} (u v z : Fin n → ℝ)
+    (hu : ∀ j, 0 ≤ u j) (hs : 0 < ∑ j, u j) :
+    (∑ j, u j * z j) / (∑ j, u j) ≤
+      ((∑ j, (u j * v j * v j + u j * z j)) * (∑ j, u j) -
+        (∑ j, u j * v j) * (∑ j, u j * v j)) / (∑ j, u j) ^ 2 := by
+  have h := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ
+    (fun j => Real.sqrt (u j)) (fun j => Real.sqrt (u j) * v j)
+  simp_rw [← mul_assoc, ← sq, mul_pow, Real.sq_sqrt (hu _)] at h
+  rw [Finset.sum_add_distrib]
+  simp_rw [mul_assoc, ← sq]
+  field_simp
+  nlinarith
+
+private lemma logSumBound : ∀ (n : ℕ) (w : Fin n → ℝ) (φ : Fin n → ℝ → ℝ) (t : ℝ),
+    (∀ j, 0 ≤ w j) → (∃ j, 0 < w j) → (∀ j, ContDiff ℝ 2 (φ j)) →
+    (∑ j : Fin n, w j * Real.exp (φ j t) * deriv (deriv (φ j)) t) /
+    (∑ j : Fin n, w j * Real.exp (φ j t)) ≤ deriv (deriv (logSumExp n w φ)) t ∧
+    ((∀ j s, 0 ≤ deriv (deriv (φ j)) s) → ConvexOn ℝ Set.univ (logSumExp n w φ)) := by
+  intro n w φ t hw hwpos hφ
+  let u (j : Fin n) (x : ℝ) := w j * Real.exp (φ j x)
+  let v (j : Fin n) := deriv (φ j)
+  let z (j : Fin n) := deriv (v j)
+  let S (x : ℝ) := ∑ j, u j x
+  let D (x : ℝ) := ∑ j, u j x * v j x
+  let E (x : ℝ) := ∑ j, (u j x * v j x * v j x + u j x * z j x)
+  have hu (j : Fin n) (x : ℝ) : 0 ≤ u j x := mul_nonneg (hw j) (Real.exp_pos _).le
+  have hs (x : ℝ) : 0 < S x := by
+    obtain ⟨j, hj⟩ := hwpos
+    exact Finset.sum_pos' (fun i _ => hu i x)
+      ⟨j, Finset.mem_univ _, mul_pos hj (Real.exp_pos _)⟩
+  have du (j : Fin n) (x : ℝ) : HasDerivAt (u j) (u j x * v j x) x := by
+    unfold u v
+    rw [mul_assoc]
+    exact (((hφ j).differentiable (by norm_num) x).hasDerivAt.exp).const_mul _
+  have dv (j : Fin n) (x : ℝ) : HasDerivAt (v j) (z j x) x := by
+    have h : ContDiff ℝ 1 (v j) := (hφ j).deriv' (n := 1)
+    exact (h.differentiable one_ne_zero x).hasDerivAt
+  have dS (x : ℝ) : HasDerivAt S (D x) x :=
+    HasDerivAt.fun_sum (A := u) (fun j _ => du j x)
+  have dD (x : ℝ) : HasDerivAt D (E x) x :=
+    HasDerivAt.fun_sum (A := fun j y => u j y * v j y)
+      (fun j _ => (du j x).fun_mul (dv j x))
+  have df (x : ℝ) : HasDerivAt (logSumExp n w φ) (D x / S x) x :=
+    (dS x).log (hs x).ne'
+  have ddf (x : ℝ) : HasDerivAt (deriv (logSumExp n w φ))
+      ((E x * S x - D x * D x) / S x ^ 2) x := by
+    rw [show deriv (logSumExp n w φ) = fun y => D y / S y from funext fun y => (df y).deriv]
+    exact (dD x).fun_div (dS x) (hs x).ne'
+  have bound (x : ℝ) : (∑ j, u j x * z j x) / S x ≤ deriv (deriv (logSumExp n w φ)) x := by
+    rw [(ddf x).deriv]
+    exact varianceBound (fun j => u j x) (fun j => v j x) (fun j => z j x)
+      (fun j => hu j x) (hs x)
+  refine ⟨bound t, fun hz => convexOn_univ_of_deriv2_nonneg
+    (fun x => (df x).differentiableAt) (fun x => (ddf x).differentiableAt) ?_⟩
+  intro x
+  exact le_trans (div_nonneg (Finset.sum_nonneg fun j _ => mul_nonneg (hu j x) (hz j x))
+    (hs x).le) (bound x)
+
+private lemma kawJensen : ∀ (n : ℕ) (k1 k2 : ℝ) (w a : Fin n → ℝ),
+    0 < k1 → k1 ≤ k2 → (∀ j, 0 ≤ w j) → (∑ j : Fin n, w j) = 1 → (∀ j, 0 ≤ a j) →
+    (∑ j : Fin n, w j * a j ^ ((2 : ℝ) / k2)) ^ k2 ≤
+    (∑ j : Fin n, w j * a j ^ ((2 : ℝ) / k1)) ^ k1 := by
+  intro n k₁ k₂ w a h₁ h₁₂ hw hs ha
+  have h₂ := h₁.trans_le h₁₂
+  have h := Real.rpow_arith_mean_le_arith_mean_rpow Finset.univ w
+    (fun j => a j ^ (2 / k₂)) (fun j _ => hw j) hs
+    (fun j _ => Real.rpow_nonneg (ha j) _) ((one_le_div h₁).2 h₁₂)
+  have he (j : Fin n) : (a j ^ (2 / k₂)) ^ (k₂ / k₁) = a j ^ (2 / k₁) := by
+    rw [← Real.rpow_mul (ha j)]
+    congr 1
+    field_simp
+  simp_rw [he] at h
+  have hn : 0 ≤ ∑ j, w j * a j ^ (2 / k₂) :=
+    Finset.sum_nonneg fun j _ => mul_nonneg (hw j) (Real.rpow_nonneg (ha j) _)
+  have h' := Real.rpow_le_rpow (Real.rpow_nonneg hn _) h h₁.le
+  rwa [← Real.rpow_mul hn, div_mul_cancel₀ _ h₁.ne'] at h'
+
+end
 
 theorem OMA.solution : type_of% @OMA.S_mo_245767.main := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · -- (1) Model Poincare-growth Hermitian metric curvature & K = -2/m
-    intro ℓ m p hm h0 h1
-    have hopen : IsOpen {q : ℝ × ℝ | 0 < q.1 ^ 2 + q.2 ^ 2 ∧ q.1 ^ 2 + q.2 ^ 2 < 1} :=
-      (isOpen_lt continuous_const ((continuous_fst.pow 2).add (continuous_snd.pow 2))).inter
-        (isOpen_lt ((continuous_fst.pow 2).add (continuous_snd.pow 2)) continuous_const)
-    have hnl : 0 < -Real.log (p.1 ^ 2 + p.2 ^ 2) := neg_pos.mpr (Real.log_neg h0 h1)
-    have hl_ne : Real.log (p.1 ^ 2 + p.2 ^ 2) ≠ 0 := by linarith
-    have hsqrt_log : ∀ q : ℝ × ℝ, 0 < q.1 ^ 2 + q.2 ^ 2 →
-        -Real.log (Real.sqrt (q.1 ^ 2 + q.2 ^ 2)) = (1 / 2 : ℝ) * (-Real.log (q.1 ^ 2 + q.2 ^ 2)) := by
-      intro q hq; rw [Real.log_sqrt hq.le]; ring
-    have hr2_cd : ContDiffAt ℝ 2 (fun q : ℝ × ℝ => Real.log (q.1 ^ 2 + q.2 ^ 2)) p :=
-      (by fun_prop : ContDiff ℝ 2 fun q : ℝ × ℝ => q.1 ^ 2 + q.2 ^ 2).contDiffAt.log h0.ne'
-    have hll_cd : ContDiffAt ℝ 2 (fun q : ℝ × ℝ => Real.log (-Real.log (q.1 ^ 2 + q.2 ^ 2))) p :=
-      hr2_cd.neg.log hnl.ne'
-    have hlap_wt : lap2 (fun q => Real.log (poincWt ℓ m q)) p =
-        -m / ((p.1 ^ 2 + p.2 ^ 2) * (-Real.log (Real.sqrt (p.1 ^ 2 + p.2 ^ 2))) ^ 2) := by
-      have hev : (fun q => Real.log (poincWt ℓ m q)) =ᶠ[nhds p]
-          fun q => (m * Real.log (1 / 2 : ℝ)) +
-            (ℓ * Real.log (q.1 ^ 2 + q.2 ^ 2) + m * Real.log (-Real.log (q.1 ^ 2 + q.2 ^ 2))) := by
-        refine Filter.eventually_of_mem (hopen.mem_nhds ⟨h0, h1⟩) fun q ⟨hq0, hq1⟩ => ?_
-        have hnlq : 0 < -Real.log (q.1 ^ 2 + q.2 ^ 2) := neg_pos.mpr (Real.log_neg hq0 hq1)
-        simp only [poincWt, hsqrt_log q hq0]
-        rw [Real.log_mul (Real.rpow_pos_of_pos hq0 ℓ).ne' (Real.rpow_pos_of_pos (mul_pos (by norm_num) hnlq) m).ne',
-          Real.log_rpow hq0, Real.log_rpow (mul_pos (by norm_num) hnlq),
-          Real.log_mul (by norm_num) hnlq.ne']
-        ring
-      rw [lap2_congr_nhds _ _ p hev,
-        lap2_add_congr _ _ p contDiffAt_const ((contDiffAt_const.mul hr2_cd).add (contDiffAt_const.mul hll_cd)),
-        show lap2 (fun _ => m * Real.log (1 / 2 : ℝ)) p = 0 by simp [lap2, deriv_const], zero_add,
-        lap2_add_congr _ _ p (contDiffAt_const.mul hr2_cd) (contDiffAt_const.mul hll_cd),
-        lap2_const_mul, lap2_const_mul, lap2_log_r2 p h0, lap2_log_neg_log_r2 p h0 h1,
-        hsqrt_log p h0]
-      field_simp [h0.ne', hnl.ne', hl_ne]; ring
-    have hom_eq : -(1 / 4 : ℝ) * lap2 (fun q => Real.log (poincWt ℓ m q)) p = poincOmega m p := by
-      rw [hlap_wt, poincOmega]
-      have hsr_ne : Real.log (Real.sqrt (p.1 ^ 2 + p.2 ^ 2)) ≠ 0 := by
-        have := hsqrt_log p h0; linarith
-      field_simp [h0.ne', hsr_ne]
-    have hom_pos : 0 < poincOmega m p := by
-      rw [poincOmega, hsqrt_log p h0]; positivity
-    have hlap_om : lap2 (fun q => Real.log (poincOmega m q)) p =
-        8 / ((p.1 ^ 2 + p.2 ^ 2) * (-Real.log (p.1 ^ 2 + p.2 ^ 2)) ^ 2) := by
-      have hev : (fun q => Real.log (poincOmega m q)) =ᶠ[nhds p]
-          fun q => Real.log m +
-            ((-1 : ℝ) * Real.log (q.1 ^ 2 + q.2 ^ 2) + (-2 : ℝ) * Real.log (-Real.log (q.1 ^ 2 + q.2 ^ 2))) := by
-        refine Filter.eventually_of_mem (hopen.mem_nhds ⟨h0, h1⟩) fun q ⟨hq0, hq1⟩ => ?_
-        have hnlq : 0 < -Real.log (q.1 ^ 2 + q.2 ^ 2) := neg_pos.mpr (Real.log_neg hq0 hq1)
-        simp only [poincOmega, hsqrt_log q hq0]
-        rw [show 4 * (q.1 ^ 2 + q.2 ^ 2) * ((1 / 2 : ℝ) * -Real.log (q.1 ^ 2 + q.2 ^ 2)) ^ 2 =
-            (q.1 ^ 2 + q.2 ^ 2) * (-Real.log (q.1 ^ 2 + q.2 ^ 2)) ^ 2 by ring,
-          Real.log_div hm.ne' (mul_pos hq0 (sq_pos_of_pos hnlq)).ne',
-          Real.log_mul hq0.ne' (sq_pos_of_pos hnlq).ne', Real.log_pow]
-        ring
-      rw [lap2_congr_nhds _ _ p hev,
-        lap2_add_congr _ _ p contDiffAt_const ((contDiffAt_const.mul hr2_cd).add (contDiffAt_const.mul hll_cd)),
-        show lap2 (fun _ => Real.log m) p = 0 by simp [lap2, deriv_const], zero_add,
-        lap2_add_congr _ _ p (contDiffAt_const.mul hr2_cd) (contDiffAt_const.mul hll_cd),
-        lap2_const_mul, lap2_const_mul, lap2_log_r2 p h0, lap2_log_neg_log_r2 p h0 h1]
-      field_simp [h0.ne', hnl.ne', hl_ne]; ring
-    have hK : -(1 / (4 * poincOmega m p)) * lap2 (fun q => Real.log (poincOmega m q)) p = -2 / m := by
-      rw [hlap_om, poincOmega, hsqrt_log p h0]
-      field_simp [hm.ne', h0.ne', hnl.ne', hl_ne]; ring
-    exact ⟨lap2_log_r2 p h0, hlap_wt, hom_eq, hom_pos, hK⟩
-  · -- (2) Exact cusp area integral
-    intro ε R hε hεR hR
-    have hd : ∀ r ∈ Set.uIcc ε R, HasDerivAt (fun s : ℝ => (-Real.log s)⁻¹) (1 / (r * (-Real.log r) ^ 2)) r := by
-      intro r hr
-      rw [Set.uIcc_of_le hεR] at hr
-      have hr0 : 0 < r := lt_of_lt_of_le hε hr.1
-      have hr1 : r < 1 := lt_of_le_of_lt hr.2 hR
-      have hnl : 0 < -Real.log r := neg_pos.mpr (Real.log_neg hr0 hr1)
-      have h := ((Real.hasDerivAt_log hr0.ne').neg).inv hnl.ne'
-      have hl_ne : Real.log r ≠ 0 := by linarith
-      exact h.congr_deriv (by change -(-r⁻¹) / (-Real.log r) ^ 2 = _; field_simp [hr0.ne', hnl.ne', hl_ne])
-    have hc : ContinuousOn (fun r : ℝ => 1 / (r * (-Real.log r) ^ 2)) (Set.uIcc ε R) := by
-      rw [Set.uIcc_of_le hεR]
-      refine continuousOn_const.div (continuousOn_id.mul ((Real.continuousOn_log.mono ?_).neg.pow 2)) ?_
-      · intro r hr; exact (lt_of_lt_of_le hε hr.1).ne'
-      · intro r hr; exact (mul_pos (lt_of_lt_of_le hε hr.1)
-          (sq_pos_of_pos (neg_pos.mpr (Real.log_neg (lt_of_lt_of_le hε hr.1) (lt_of_le_of_lt hr.2 hR))))).ne'
-    simpa [one_div] using intervalIntegral.integral_eq_sub_of_hasDerivAt hd (hc.intervalIntegrable)
-  · -- (3) Finite cusp area limit as ε -> 0+
-    intro R hR0 hR1
-    have hlog_top : Tendsto (fun ε : ℝ => -Real.log ε) (nhdsWithin 0 (Set.Ioi 0)) atTop :=
-      Filter.tendsto_neg_atBot_atTop.comp Real.tendsto_log_nhdsGT_zero
-    have hinv0 : Tendsto (fun ε : ℝ => 1 / (-Real.log ε)) (nhdsWithin 0 (Set.Ioi 0)) (nhds 0) :=
-      tendsto_const_nhds.div_atTop hlog_top
-    have hlim : Tendsto (fun ε : ℝ => 1 / (-Real.log R) - 1 / (-Real.log ε))
-        (nhdsWithin 0 (Set.Ioi 0)) (nhds (1 / (-Real.log R))) := by
-      simpa using tendsto_const_nhds.sub hinv0
-    refine hlim.congr' ?_
-    filter_upwards [Ioo_mem_nhdsGT hR0] with ε ⟨hε0, hεR⟩
-    have hd : ∀ r ∈ Set.uIcc ε R, HasDerivAt (fun s : ℝ => (-Real.log s)⁻¹) (1 / (r * (-Real.log r) ^ 2)) r := by
-      intro r hr; rw [Set.uIcc_of_le hεR.le] at hr
-      have hr0 : 0 < r := lt_of_lt_of_le hε0 hr.1
-      have hr1 : r < 1 := lt_of_le_of_lt hr.2 hR1
-      have hnl : 0 < -Real.log r := neg_pos.mpr (Real.log_neg hr0 hr1)
-      have h := ((Real.hasDerivAt_log hr0.ne').neg).inv hnl.ne'
-      have hl_ne : Real.log r ≠ 0 := by linarith
-      exact h.congr_deriv (by change -(-r⁻¹) / (-Real.log r) ^ 2 = _; field_simp [hr0.ne', hnl.ne', hl_ne])
-    have hc : ContinuousOn (fun r : ℝ => 1 / (r * (-Real.log r) ^ 2)) (Set.uIcc ε R) := by
-      rw [Set.uIcc_of_le hεR.le]
-      refine continuousOn_const.div (continuousOn_id.mul ((Real.continuousOn_log.mono ?_).neg.pow 2)) ?_
-      · intro r hr; exact (lt_of_lt_of_le hε0 hr.1).ne'
-      · intro r hr; exact (mul_pos (lt_of_lt_of_le hε0 hr.1)
-          (sq_pos_of_pos (neg_pos.mpr (Real.log_neg (lt_of_lt_of_le hε0 hr.1) (lt_of_le_of_lt hr.2 hR1))))).ne'
-    have hi := intervalIntegral.integral_eq_sub_of_hasDerivAt hd hc.intervalIntegrable
-    simpa [one_div] using hi.symm
-  · -- (4) Poincare growth domination vs. algebraic poles
-    intro α m hα
-    have hlog_top : Tendsto (fun r : ℝ => -Real.log r) (nhdsWithin 0 (Set.Ioi 0)) atTop :=
-      Filter.tendsto_neg_atBot_atTop.comp Real.tendsto_log_nhdsGT_zero
-    refine ⟨?_, ?_⟩
-    · have ht := (tendsto_rpow_mul_exp_neg_mul_atTop_nhds_zero m α hα).comp hlog_top
-      refine ht.congr' ?_
-      filter_upwards [self_mem_nhdsWithin] with r hr
-      simp only [Function.comp_apply]
-      rw [show -α * -Real.log r = Real.log r * α by ring, ← Real.rpow_def_of_pos (Set.mem_Ioi.mp hr)]
-      ring
-    · intro hm
-      exact (tendsto_rpow_atTop hm).comp hlog_top
-  · -- (5) Kawamata fiber-integral model properties
-    intro n k w f g c hk hw
-    have hsum_nn : 0 ≤ ∑ j : Fin n, w j * ‖f j‖ ^ ((2 : ℝ) / k) :=
-      Finset.sum_nonneg fun j _ => mul_nonneg (hw j) (Real.rpow_nonneg (norm_nonneg _) _)
-    refine ⟨Real.rpow_nonneg hsum_nn k, ?_, ?_, ?_⟩
-    · simp only [kawMod, norm_mul]
-      have hterm : ∀ j : Fin n, w j * (‖c‖ * ‖f j‖) ^ ((2 : ℝ) / k) =
-          ‖c‖ ^ ((2 : ℝ) / k) * (w j * ‖f j‖ ^ ((2 : ℝ) / k)) := fun j => by
-        rw [Real.mul_rpow (norm_nonneg c) (norm_nonneg (f j))]; ring
-      simp_rw [hterm, ← Finset.mul_sum]
-      rw [Real.mul_rpow (Real.rpow_nonneg (norm_nonneg c) _) hsum_nn,
-        ← Real.rpow_mul (norm_nonneg c), div_mul_cancel₀ _ hk.ne', Real.rpow_two]
-    · intro hle
-      exact Real.rpow_le_rpow hsum_nn
-        (Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_left
-          (Real.rpow_le_rpow (norm_nonneg _) (hle j) (by positivity)) (hw j))
-        hk.le
-    · rintro ⟨j, hwj, hfj⟩
-      exact Real.rpow_pos_of_pos
-        (Finset.sum_pos' (fun i _ => mul_nonneg (hw i) (Real.rpow_nonneg (norm_nonneg _) _))
-          ⟨j, Finset.mem_univ j, mul_pos hwj (Real.rpow_pos_of_pos (norm_pos_iff.mpr hfj) _)⟩) k
-  · -- (6) Log-sum-exp convexity (discrete Berndtsson/Griffiths positivity)
-    intro n w φ t hw ⟨j0, hw0⟩ hC2
-    have hZ_pos : ∀ s : ℝ, 0 < ∑ j : Fin n, w j * Real.exp (φ j s) := fun s =>
-      Finset.sum_pos' (fun j _ => mul_nonneg (hw j) (Real.exp_pos _).le)
-        ⟨j0, Finset.mem_univ j0, mul_pos hw0 (Real.exp_pos _)⟩
-    have hd1 : ∀ s : ℝ, HasDerivAt (logSumExp n w φ)
-        ((∑ j : Fin n, w j * Real.exp (φ j s) * deriv (φ j) s) /
-          (∑ j : Fin n, w j * Real.exp (φ j s))) s := by
-      intro s
-      have hsum : HasDerivAt (fun u => ∑ j : Fin n, w j * Real.exp (φ j u))
-          (∑ j : Fin n, w j * Real.exp (φ j s) * deriv (φ j) s) s :=
-        HasDerivAt.fun_sum fun j _ => by
-          have hf := ((hC2 j).differentiable (by norm_num)).differentiableAt.hasDerivAt (x := s)
-          simpa [mul_assoc, mul_comm, mul_left_comm] using (hf.exp).const_mul (w j)
-      exact hsum.log (hZ_pos s).ne'
-    have hNd_at : ∀ s : ℝ, HasDerivAt (fun u => ∑ j : Fin n, w j * Real.exp (φ j u) * deriv (φ j) u)
-        (∑ j : Fin n, (w j * Real.exp (φ j s) * deriv (φ j) s ^ 2 +
-          w j * Real.exp (φ j s) * deriv (deriv (φ j)) s)) s := fun s =>
-      HasDerivAt.fun_sum fun j _ => by
-        have hf1 := ((hC2 j).differentiable (by norm_num)).differentiableAt.hasDerivAt (x := s)
-        have hf2 := ((hC2 j).differentiable_deriv_two).differentiableAt.hasDerivAt (x := s)
-        exact ((hf1.exp.const_mul (w j)).mul hf2).congr_deriv (by ring)
-    have hZd_at : ∀ s : ℝ, HasDerivAt (fun u => ∑ j : Fin n, w j * Real.exp (φ j u))
-        (∑ j : Fin n, w j * Real.exp (φ j s) * deriv (φ j) s) s := fun s =>
-      HasDerivAt.fun_sum fun j _ => by
-        have hf := ((hC2 j).differentiable (by norm_num)).differentiableAt.hasDerivAt (x := s)
-        simpa [mul_assoc, mul_comm, mul_left_comm] using (hf.exp).const_mul (w j)
-    have hd2_ineq : ∀ s : ℝ,
-        (∑ j : Fin n, w j * Real.exp (φ j s) * deriv (deriv (φ j)) s) /
-          (∑ j : Fin n, w j * Real.exp (φ j s)) ≤ deriv (deriv (logSumExp n w φ)) s := by
-      intro s
-      set Z := ∑ j : Fin n, w j * Real.exp (φ j s)
-      set N := ∑ j : Fin n, w j * Real.exp (φ j s) * deriv (φ j) s
-      have hZp : 0 < Z := hZ_pos s
-      have hd1_eq : deriv (logSumExp n w φ) = fun u =>
-          (∑ j : Fin n, w j * Real.exp (φ j u) * deriv (φ j) u) /
-            (∑ j : Fin n, w j * Real.exp (φ j u)) := funext fun u => (hd1 u).deriv
-      have hqd : HasDerivAt (fun u => (∑ j : Fin n, w j * Real.exp (φ j u) * deriv (φ j) u) /
-            (∑ j : Fin n, w j * Real.exp (φ j u)))
-          (((∑ j : Fin n, (w j * Real.exp (φ j s) * deriv (φ j) s ^ 2 +
-              w j * Real.exp (φ j s) * deriv (deriv (φ j)) s)) * Z - N * N) / Z ^ 2) s :=
-        (hNd_at s).div (hZd_at s) hZp.ne'
-      rw [hd1_eq, hqd.deriv, Finset.sum_add_distrib]
-      have hvar : 0 ≤ Z * (∑ j : Fin n, w j * Real.exp (φ j s) * deriv (φ j) s ^ 2) - N ^ 2 := by
-        have hcs := Finset.sum_mul_sq_le_sq_mul_sq Finset.univ
-          (fun j : Fin n => Real.sqrt (w j * Real.exp (φ j s)))
-          (fun j : Fin n => Real.sqrt (w j * Real.exp (φ j s)) * deriv (φ j) s)
-        have hL : (∑ j : Fin n, Real.sqrt (w j * Real.exp (φ j s)) *
-              (Real.sqrt (w j * Real.exp (φ j s)) * deriv (φ j) s)) = N :=
-          Finset.sum_congr rfl fun j _ => by
-            rw [← mul_assoc, Real.mul_self_sqrt (mul_nonneg (hw j) (Real.exp_pos (φ j s)).le)]
-        have hR1 : (∑ j : Fin n, Real.sqrt (w j * Real.exp (φ j s)) ^ 2) = Z :=
-          Finset.sum_congr rfl fun j _ => Real.sq_sqrt (mul_nonneg (hw j) (Real.exp_pos _).le)
-        have hR2 : (∑ j : Fin n, (Real.sqrt (w j * Real.exp (φ j s)) * deriv (φ j) s) ^ 2) =
-            ∑ j : Fin n, w j * Real.exp (φ j s) * deriv (φ j) s ^ 2 :=
-          Finset.sum_congr rfl fun j _ => by
-            rw [mul_pow, Real.sq_sqrt (mul_nonneg (hw j) (Real.exp_pos _).le)]
-        rw [hL, hR1, hR2] at hcs; linarith
-      have : (∑ j : Fin n, w j * Real.exp (φ j s) * deriv (deriv (φ j)) s) / Z =
-          ((∑ j : Fin n, w j * Real.exp (φ j s) * deriv (deriv (φ j)) s) * Z) / Z ^ 2 := by
-        field_simp [hZp.ne']
-      rw [this]
-      exact div_le_div_of_nonneg_right (by linarith) (sq_nonneg Z)
-    refine ⟨hd2_ineq t, ?_⟩
-    intro hconv
-    refine convexOn_of_deriv2_nonneg convex_univ
-      (continuous_iff_continuousAt.mpr fun s => (hd1 s).continuousAt).continuousOn
-      (fun s _ => (hd1 s).differentiableAt.differentiableWithinAt) ?_ ?_
-    · intro s _
-      have hd1_eq : deriv (logSumExp n w φ) = fun u =>
-          (∑ j : Fin n, w j * Real.exp (φ j u) * deriv (φ j) u) /
-            (∑ j : Fin n, w j * Real.exp (φ j u)) := funext fun u => (hd1 u).deriv
-      rw [hd1_eq]
-      exact ((hNd_at s).div (hZd_at s) (hZ_pos s).ne').differentiableAt.differentiableWithinAt
-    · intro s _
-      have hnn : 0 ≤ (∑ j : Fin n, w j * Real.exp (φ j s) * deriv (deriv (φ j)) s) /
-          (∑ j : Fin n, w j * Real.exp (φ j s)) :=
-        div_nonneg (Finset.sum_nonneg fun j _ =>
-          mul_nonneg (mul_nonneg (hw j) (Real.exp_pos _).le) (hconv j s)) (hZ_pos s).le
-      exact le_trans hnn (hd2_ineq s)
-  · -- (7) Monotonicity of Kawamata norms in k via Jensen
-    intro n k1 k2 w a hk1 hk12 hw hwsum ha
-    set p := k2 / k1
-    have hp1 : 1 ≤ p := (one_le_div hk1).mpr hk12
-    have hj := (convexOn_rpow hp1).map_sum_le
-      (t := Finset.univ) (w := w) (p := fun j => a j ^ ((2 : ℝ) / k2))
-      (fun j _ => hw j) hwsum (fun j _ => Real.rpow_nonneg (ha j) _)
-    simp only [smul_eq_mul] at hj
-    have heq : ∀ j : Fin n, (a j ^ ((2 : ℝ) / k2)) ^ p = a j ^ ((2 : ℝ) / k1) := fun j => by
-      rw [← Real.rpow_mul (ha j)]; congr 1; dsimp only [p]; field_simp [hk1.ne', (lt_of_lt_of_le hk1 hk12).ne']
-    simp_rw [heq] at hj
-    have hnn : 0 ≤ ∑ j : Fin n, w j * a j ^ ((2 : ℝ) / k2) :=
-      Finset.sum_nonneg fun j _ => mul_nonneg (hw j) (Real.rpow_nonneg (ha j) _)
-    have hpow := Real.rpow_le_rpow (Real.rpow_nonneg hnn p) hj hk1.le
-    rw [← Real.rpow_mul hnn] at hpow
-    have hpk : p * k1 = k2 := div_mul_cancel₀ k2 hk1.ne'
-    rwa [hpk] at hpow
+  exact ⟨curvature, cuspArea, cuspLimit, logGrowth, kawProperties, logSumBound, kawJensen⟩
