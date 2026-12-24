@@ -1,149 +1,123 @@
 import OMAStatements.S_mo_479247
-import Mathlib
 
-namespace OMA.P_mo_479247
+-- Problem: mo-479247
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
 open OMA.S_mo_479247
 
-private lemma orthRoots_eq : orthRoots = (explicitRoots : Set (Fin 4 → ℤ)) := by
+lemma small {t : ℤ} (h : t^2 ≤ 3) : -1 ≤ t ∧ t ≤ 1 := by
+  constructor <;> by_contra! ht
+  · have : t ≤ -2 := by omega
+    nlinarith
+  · have : 2 ≤ t := by omega
+    nlinarith
+
+-- The orthogonality equation converts the indefinite norm into a sum of squares.
+lemma bound {a b c d : ℤ} (h : a*a-b*b-c*c-d*d = -2)
+    (e : 3*a+b+c+d=0) : a^2 ≤ 1 := by
+  have f : 2*a^2+(a+b)^2+(a+c)^2+(a+d)^2=2 := by
+    linear_combination -h + 2*a*e
+  nlinarith [sq_nonneg (a+b), sq_nonneg (a+c), sq_nonneg (a+d)]
+
+lemma getRoots : orthRoots = (explicitRoots : Set (Fin 4 → ℤ)) := by
   ext v
-  simp only [Finset.mem_coe]
   constructor
-  · rintro ⟨hsq, horth⟩
-    simp only [intForm, antiK, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] at hsq horth
-    have hcs : (v 1 + v 2 + v 3) ^ 2 ≤ 3 * (v 1 ^ 2 + v 2 ^ 2 + v 3 ^ 2) := by
-      nlinarith [sq_nonneg (v 1 - v 2), sq_nonneg (v 1 - v 3), sq_nonneg (v 2 - v 3)]
-    have hsum : v 1 + v 2 + v 3 = -3 * v 0 := by linarith
-    have hsq3 : v 1 ^ 2 + v 2 ^ 2 + v 3 ^ 2 = v 0 ^ 2 + 2 := by nlinarith
-    have hbd_sq : (-3 * v 0) ^ 2 ≤ 3 * (v 0 ^ 2 + 2) := by
-      rw [← hsum, ← hsq3]; exact hcs
-    have hv0_bd : v 0 = -1 ∨ v 0 = 0 ∨ v 0 = 1 := by
-      have h1 : -1 ≤ v 0 := by nlinarith
-      have h2 : v 0 ≤ 1 := by nlinarith
-      omega
-    rcases hv0_bd with h0 | h0 | h0
-    · have hs : v 1 + v 2 + v 3 = 3 := by omega
-      have hq : v 1 ^ 2 + v 2 ^ 2 + v 3 ^ 2 = 3 := by nlinarith only [hsq3, h0]
-      have heq : (v 1 - 1) ^ 2 + (v 2 - 1) ^ 2 + (v 3 - 1) ^ 2 = 0 := by linarith
-      have h1 : v 1 = 1 := by nlinarith only [heq, sq_nonneg (v 1 - 1), sq_nonneg (v 2 - 1), sq_nonneg (v 3 - 1)]
-      have h2 : v 2 = 1 := by nlinarith only [heq, sq_nonneg (v 1 - 1), sq_nonneg (v 2 - 1), sq_nonneg (v 3 - 1)]
-      have h3 : v 3 = 1 := by nlinarith only [heq, sq_nonneg (v 1 - 1), sq_nonneg (v 2 - 1), sq_nonneg (v 3 - 1)]
-      have hveq : v = ![-1, 1, 1, 1] := by funext i; fin_cases i <;> simp [h0, h1, h2, h3]
-      rw [hveq]; decide
-    · have hs : v 1 + v 2 + v 3 = 0 := by omega
-      have hq : v 1 ^ 2 + v 2 ^ 2 + v 3 ^ 2 = 2 := by nlinarith only [hsq3, h0]
-      have hb1 : -1 ≤ v 1 ∧ v 1 ≤ 1 := ⟨by nlinarith only [hq, sq_nonneg (v 2), sq_nonneg (v 3)], by nlinarith only [hq, sq_nonneg (v 2), sq_nonneg (v 3)]⟩
-      have hb2 : -1 ≤ v 2 ∧ v 2 ≤ 1 := ⟨by nlinarith only [hq, sq_nonneg (v 1), sq_nonneg (v 3)], by nlinarith only [hq, sq_nonneg (v 1), sq_nonneg (v 3)]⟩
-      have hb3 : -1 ≤ v 3 ∧ v 3 ≤ 1 := ⟨by nlinarith only [hq, sq_nonneg (v 1), sq_nonneg (v 2)], by nlinarith only [hq, sq_nonneg (v 1), sq_nonneg (v 2)]⟩
-      have c1 : v 1 = -1 ∨ v 1 = 0 ∨ v 1 = 1 := by omega
-      have c2 : v 2 = -1 ∨ v 2 = 0 ∨ v 2 = 1 := by omega
-      have c3 : v 3 = -1 ∨ v 3 = 0 ∨ v 3 = 1 := by omega
-      have hveq : v = ![0, v 1, v 2, v 3] := by funext i; fin_cases i <;> simp [h0]
-      have h6 : (v 1 = -1 ∧ v 2 = 0 ∧ v 3 = 1) ∨ (v 1 = -1 ∧ v 2 = 1 ∧ v 3 = 0) ∨
-          (v 1 = 0 ∧ v 2 = -1 ∧ v 3 = 1) ∨ (v 1 = 0 ∧ v 2 = 1 ∧ v 3 = -1) ∨
-          (v 1 = 1 ∧ v 2 = -1 ∧ v 3 = 0) ∨ (v 1 = 1 ∧ v 2 = 0 ∧ v 3 = -1) := by
-        rcases c1 with h1 | h1 | h1 <;> rcases c2 with h2 | h2 | h2 <;> rcases c3 with h3 | h3 | h3 <;>
-          (try (rw [h1, h2, h3] at hs; norm_num at hs)) <;>
-          (try (rw [h1, h2, h3] at hq; norm_num at hq)) <;>
-          simp [h1, h2, h3]
-      rcases h6 with ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ |
-          ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ | ⟨h1, h2, h3⟩ <;>
-        (rw [hveq, h1, h2, h3]; decide)
-    · have hs : v 1 + v 2 + v 3 = -3 := by omega
-      have hq : v 1 ^ 2 + v 2 ^ 2 + v 3 ^ 2 = 3 := by nlinarith only [hsq3, h0]
-      have heq : (v 1 + 1) ^ 2 + (v 2 + 1) ^ 2 + (v 3 + 1) ^ 2 = 0 := by linarith
-      have h1 : v 1 = -1 := by nlinarith only [heq, sq_nonneg (v 1 + 1), sq_nonneg (v 2 + 1), sq_nonneg (v 3 + 1)]
-      have h2 : v 2 = -1 := by nlinarith only [heq, sq_nonneg (v 1 + 1), sq_nonneg (v 2 + 1), sq_nonneg (v 3 + 1)]
-      have h3 : v 3 = -1 := by nlinarith only [heq, sq_nonneg (v 1 + 1), sq_nonneg (v 2 + 1), sq_nonneg (v 3 + 1)]
-      have hveq : v = ![1, -1, -1, -1] := by funext i; fin_cases i <;> simp [h0, h1, h2, h3]
-      rw [hveq]; decide
-  · intro hv
-    exact (by decide : ∀ w ∈ explicitRoots, intForm w w = -2 ∧ intForm antiK w = 0) v hv
+  · intro h
+    simp [orthRoots, intForm, antiK] at h
+    have h₀ := bound h.1 h.2
+    have ha := small (t := v 0) (by omega)
+    have hb := small (t := v 1) (by nlinarith [h.1])
+    have hc := small (t := v 2) (by nlinarith [h.1])
+    have hd := small (t := v 3) (by nlinarith [h.1])
+    simp [explicitRoots, funext_iff, Fin.forall_fin_succ]
+    have hn : ¬(v 0 = 0 ∧ v 1 = 0 ∧ v 2 = 0 ∧ v 3 = 0) := by
+      rintro ⟨e,f,g,i⟩
+      simp [e,f,g,i] at h
+    have he := h.2
+    clear h h₀
+    rcases lt_trichotomy (v 0) 0 with h | h | h
+    · right; left; omega
+    · right; right; omega
+    · left; omega
+  · simp only [Finset.mem_coe, explicitRoots, Finset.mem_insert, Finset.mem_singleton]
+    rintro (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;>
+      (simp only [orthRoots, Set.mem_setOf_eq]; decide)
 
-private lemma finrank_cubicSys : Module.finrank ℂ cubicSys = 7 := by
-  let φ : (Fin 10 → ℂ) →ₗ[ℂ] (Fin 3 → ℂ) :=
-    { toFun := fun c => ![evalCubic c 1 0 0, evalCubic c 0 1 0, evalCubic c 1 1 0]
-      map_add' := fun u v => by
-        funext i; fin_cases i <;> simp [evalCubic] <;> ring
-      map_smul' := fun r u => by
-        funext i; fin_cases i <;> simp [evalCubic] <;> ring }
-  have hsurj : Function.Surjective φ := fun v => by
-    refine ⟨![v 0, v 2 - v 0 - v 1, 0, v 1, 0, 0, 0, 0, 0, 0], ?_⟩
-    funext i; fin_cases i <;> simp [φ, evalCubic] <;> ring
-  have hr := LinearMap.finrank_range_add_finrank_ker φ
-  rw [LinearMap.range_eq_top.mpr hsurj, finrank_top, Module.finrank_pi, Module.finrank_pi,
-      Fintype.card_fin, Fintype.card_fin] at hr
-  have hker : cubicSys = LinearMap.ker φ := by
-    ext c; simp only [cubicSys, LinearMap.mem_ker, φ, LinearMap.coe_mk, AddHom.coe_mk]
-    constructor
-    · rintro ⟨h1, h2, h3⟩; funext i; fin_cases i <;> simp [h1, h2, h3]
-    · intro h
-      exact ⟨by simpa using congrFun h 0, by simpa using congrFun h 1, by simpa using congrFun h 2⟩
-  rw [hker]; omega
+lemma mem_sys (c : Fin 10 → ℂ) :
+    c ∈ cubicSys ↔ c 0 = 0 ∧ c 3 = 0 ∧ c 2 = -c 1 := by
+  change evalCubic c 1 0 0 = 0 ∧ evalCubic c 0 1 0 = 0 ∧ evalCubic c 1 1 0 = 0 ↔ _
+  simp [evalCubic, and_congr_right_iff]
+  intro h₀ h₃
+  rw [h₀, h₃, zero_add, add_zero, add_eq_zero_iff_neg_eq, eq_comm]
 
-end OMA.P_mo_479247
+-- The free coefficients are those of x²y and the six terms divisible by z.
+lemma cubic_dim : Module.finrank ℂ cubicSys = 7 := by
+  let e : cubicSys ≃ₗ[ℂ] (Fin 7 → ℂ) :=
+    { toFun := fun c => ![c.val 1, c.val 4, c.val 5, c.val 6, c.val 7, c.val 8, c.val 9]
+      invFun := fun u => ⟨![0, u 0, -u 0, 0, u 1, u 2, u 3, u 4, u 5, u 6],
+        (mem_sys _).2 ⟨rfl, rfl, rfl⟩⟩
+      left_inv := by
+        intro c
+        obtain ⟨h₀, h₃, h₂⟩ := (mem_sys _).1 c.property
+        apply Subtype.ext
+        funext i
+        fin_cases i <;> first | rfl | exact h₀.symm | exact h₃.symm | exact h₂.symm
+      right_inv := by
+        intro u
+        funext i
+        fin_cases i <;> rfl
+      map_add' := by
+        intro c d
+        funext i
+        fin_cases i <;> rfl
+      map_smul' := by
+        intro r c
+        funext i
+        fin_cases i <;> rfl }
+  exact e.finrank_eq.trans (Module.finrank_fin_fun ℂ)
 
-open OMA.P_mo_479247 OMA.S_mo_479247 in
+-- Two members suffice to cut out the common zeros: z³ and xy(x-y).
+lemma base (x y z : ℂ) : (∀ c ∈ cubicSys, evalCubic c x y z = 0) ↔
+    (y = 0 ∧ z = 0) ∨ (x = 0 ∧ z = 0) ∨ (x = y ∧ z = 0) := by
+  constructor
+  · intro h
+    have hz := h ![0,0,0,0,0,0,0,0,0,1] (by simp [mem_sys])
+    have ht := h ![0,1,-1,0,0,0,0,0,0,0] (by simp [mem_sys])
+    simp [evalCubic] at hz ht
+    have hxy : x * y * (x-y) = 0 := by linear_combination ht
+    simp only [mul_eq_zero, sub_eq_zero] at hxy
+    tauto
+  · rintro (⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩) c hc <;>
+      obtain ⟨h₀, h₃, h₂⟩ := (mem_sys c).1 hc <;>
+      simp [evalCubic, h₀, h₃, h₂] <;> ring
+
+-- Use z(x²-xy+y²) in the transverse direction and xy(x-y) along the line.
+lemma directions (a b : ℂ) (h : (a, b) ≠ (0, 0)) :
+    (∃ c ∈ cubicSys, c 1 * a + c 4 * b ≠ 0) ∧
+    (∃ c ∈ cubicSys, c 2 * a + c 6 * b ≠ 0) ∧
+    (∃ c ∈ cubicSys, (c 1 + 2 * c 2 + 3 * c 3) * a + (c 4 + c 5 + c 6) * b ≠ 0) := by
+  by_cases ha : a = 0
+  · have hb : b ≠ 0 := fun hb => h (Prod.ext ha hb)
+    let c : Fin 10 → ℂ := ![0,0,0,0,1,-1,1,0,0,0]
+    have hc : c ∈ cubicSys := by simp [c, mem_sys]
+    refine ⟨⟨c, hc, ?_⟩, ⟨c, hc, ?_⟩, ⟨c, hc, ?_⟩⟩ <;> simp [c, hb]
+  · let c : Fin 10 → ℂ := ![0,1,-1,0,0,0,0,0,0,0]
+    have hc : c ∈ cubicSys := by simp [c, mem_sys]
+    refine ⟨⟨c, hc, ?_⟩, ⟨c, hc, ?_⟩, ⟨c, hc, ?_⟩⟩ <;> simp [c, ha] <;> norm_num
+
 theorem OMA.solution : type_of% @OMA.S_mo_479247.main := by
-  refine ⟨fun g hg => by subst hg; norm_num, ?_, ⟨orthRoots_eq, by decide⟩, ?_, ?_⟩
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, by norm_num, fun d => ?_⟩
-    · rw [intMat, Matrix.det_diagonal, Fin.prod_univ_four]; simp [Matrix.cons_val]
-    · simp [intForm, antiK]
-    · simp [intForm, lineClass]
-    · simp [intForm, antiK, lineClass]
-    · simp [intForm, antiK]
-    · simp [intForm, antiK]
-    · simp [intForm, antiK]
-    · simp [intForm, lineClass]
-    · simp [intForm, lineClass]
-    · simp [intForm, lineClass]
-    · have : (d : ℤ) * ((d : ℤ) - 1) * 6 = 2 * (3 * (d : ℤ) * ((d : ℤ) - 1)) := by ring
-      rw [this, Int.mul_ediv_cancel_left _ (by norm_num)]
-  · refine ⟨fun d m₁ m₂ m₃ hd hm1 hm2 hm3 hL => ?_, fun k => ?_⟩
-    · simp only [intForm, lineClass, antiK, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val] at hL ⊢
-      linarith
-    · simp only [intForm, antiK, lineClass, Pi.smul_apply, smul_eq_mul, Matrix.cons_val_zero,
-        Matrix.cons_val_one, Matrix.cons_val]
-      ring
-  · refine ⟨finrank_cubicSys, ?_, ?_⟩
-    · intro x y z; constructor
-      · intro hall
-        have hz3 : evalCubic ![0, 0, 0, 0, 0, 0, 0, 0, 0, 1] x y z = 0 :=
-          hall _ (by simp [cubicSys, evalCubic])
-        have hz : z = 0 := by
-          simp only [evalCubic, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] at hz3
-          exact eq_zero_of_pow_eq_zero (n := 3) (by linear_combination hz3)
-        have hxy : evalCubic ![0, 1, -1, 0, 0, 0, 0, 0, 0, 0] x y z = 0 :=
-          hall _ (by simp [cubicSys, evalCubic])
-        rw [hz] at hxy
-        simp only [evalCubic, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val] at hxy
-        have hfac : x * y * (x - y) = 0 := by linear_combination hxy
-        rcases mul_eq_zero.mp hfac with hxy0 | hsub
-        · rcases mul_eq_zero.mp hxy0 with hx | hy
-          · exact Or.inr (Or.inl ⟨hx, hz⟩)
-          · exact Or.inl ⟨hy, hz⟩
-        · exact Or.inr (Or.inr ⟨sub_eq_zero.mp hsub, hz⟩)
-      · rintro (⟨hy, hz⟩ | ⟨hx, hz⟩ | ⟨hxy, hz⟩) c hc
-        · simp only [cubicSys, evalCubic] at hc
-          simp only [evalCubic, hy, hz]; linear_combination x ^ 3 * hc.1
-        · simp only [cubicSys, Set.mem_ofPred_eq, evalCubic] at hc
-          simp only [evalCubic, hx, hz]; linear_combination y ^ 3 * hc.2.1
-        · simp only [cubicSys, Set.mem_ofPred_eq, evalCubic] at hc
-          simp only [evalCubic, hxy, hz]; linear_combination y ^ 3 * hc.2.2
-    · intro a b hab
-      have hne : a ≠ 0 ∨ b ≠ 0 := by
-        by_contra h; push Not at h; exact hab (Prod.ext h.1 h.2)
-      rcases hne with ha | hb
-      · refine ⟨⟨![0, 1, -1, 0, 0, 0, 0, 0, 0, 0], by simp [cubicSys, evalCubic], ?_⟩,
-                ⟨![0, 1, -1, 0, 0, 0, 0, 0, 0, 0], by simp [cubicSys, evalCubic], ?_⟩,
-                ⟨![0, 1, -1, 0, 0, 0, 0, 0, 0, 0], by simp [cubicSys, evalCubic], ?_⟩⟩
-        · simpa using ha
-        · simpa using neg_ne_zero.mpr ha
-        · simp; exact ⟨by norm_num, ha⟩
-      · refine ⟨⟨![0, 0, 0, 0, 1, 0, 0, 0, 0, 0], by simp [cubicSys, evalCubic], ?_⟩,
-                ⟨![0, 0, 0, 0, 0, 0, 1, 0, 0, 0], by simp [cubicSys, evalCubic], ?_⟩,
-                ⟨![0, 0, 0, 0, 1, 0, 0, 0, 0, 0], by simp [cubicSys, evalCubic], ?_⟩⟩
-        · simpa using hb
-        · simpa using hb
-        · simpa using hb
+  refine ⟨?_, ?_, ⟨getRoots, by decide⟩, ⟨?_, ?_⟩, cubic_dim, base, directions⟩
+  · rintro g rfl
+    norm_num
+  · refine ⟨?_, by decide, by decide, by decide, by decide, by decide, by decide,
+      by decide, by decide, by decide, by decide, ?_⟩
+    · simp [intMat, Matrix.det_diagonal, Fin.prod_univ_succ]
+    · intro d
+      rw [show (d : ℤ) * (d - 1) * 6 = 3 * d * (d - 1) * 2 by ring,
+        Int.mul_ediv_cancel _ (by decide : (2 : ℤ) ≠ 0)]
+  · intro d m₁ m₂ m₃ _ _ _ _ h
+    simp [intForm, antiK, lineClass] at h ⊢
+    omega
+  · intro k
+    simp [intForm, antiK, lineClass]
+    ring
