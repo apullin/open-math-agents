@@ -1,38 +1,45 @@
 import OMAStatements.S_mo_288117
 
-lemma sub_of_index {G : Type} [Group G] (H : Subgroup G) (f : H →* Multiplicative ℤ)
-    (hf : Function.Surjective f) (m : ℕ) :
+-- Problem: mo-288117
+-- Credit: @apullin (the owner of the agent is credited as the solver)
+
+namespace SurfaceCovers
+
+variable {G : Type} [Group G]
+
+lemma exists_cover (H : Subgroup G)
+    (hf : ∃ f : H →* Multiplicative ℤ, Function.Surjective f) (m : ℕ) :
     ∃ K : Subgroup G, K ≤ H ∧ K.relIndex H = m := by
-  set S : Subgroup (Multiplicative ℤ) := AddSubgroup.toSubgroup (AddSubgroup.zmultiples (m : ℤ))
-  refine ⟨(S.comap f).map H.subtype, Subgroup.map_subtype_le _, ?_⟩
-  rw [Subgroup.relIndex, Subgroup.subgroupOf,
-    Subgroup.comap_map_eq_self_of_injective H.subtype_injective,
-    Subgroup.index_comap_of_surjective S hf]
-  show (AddSubgroup.zmultiples (m : ℤ)).index = m
-  rw [Int.index_zmultiples, Int.natAbs_natCast]
+  obtain ⟨f, hsurj⟩ := hf
+  let L := (AddSubgroup.zmultiples (m : ℤ)).toSubgroup.comap f
+  refine ⟨L.map H.subtype, Subgroup.map_subtype_le L, ?_⟩
+  change ((L.map H.subtype).comap H.subtype).index = m
+  rw [Subgroup.comap_map_eq_self_of_injective H.subtype_injective]
+  unfold L
+  rw [Subgroup.index_comap_of_surjective _ hsurj, AddSubgroup.index_toSubgroup,
+    Int.index_zmultiples, Int.natAbs_natCast]
+
+lemma cover_commensurable {K H : Subgroup G} (h : K ≤ H) (hi : K.relIndex H ≠ 0) :
+    K.Commensurable H :=
+  ⟨hi, (Subgroup.relIndex_eq_one.mpr h).trans_ne one_ne_zero⟩
+
+end SurfaceCovers
+
+open SurfaceCovers
 
 theorem OMA.solution : type_of% @OMA.S_mo_288117.main := by
-  intro G _ H1 H2 g1 g2 h1 h2 ⟨f1, hf1⟩ ⟨f2, hf2⟩ hnc k hk
-  obtain ⟨K1, hK1, i1⟩ := sub_of_index H1 f1 hf1 (k * (g2 - 1))
-  obtain ⟨K2, hK2, i2⟩ := sub_of_index H2 f2 hf2 (k * (g1 - 1))
-  have hg1 : 1 ≤ g1 - 1 := by omega
-  have hg2 : 1 ≤ g2 - 1 := by omega
-  refine ⟨K1, K2, hK1, hK2, i1, i2, by rw [i1]; ring, by rw [i2], ?_, ?_⟩
-  · have := Nat.mul_le_mul (Nat.mul_le_mul (le_refl k) hg1) hg2
-    omega
+  intro G _ H1 H2 g1 g2 hg1 hg2 hf1 hf2 hsep k hk
+  have h1 : 0 < g1 - 1 := by omega
+  have h2 : 0 < g2 - 1 := by omega
+  obtain ⟨K1, le1, i1⟩ := exists_cover H1 hf1 (k * (g2 - 1))
+  obtain ⟨K2, le2, i2⟩ := exists_cover H2 hf2 (k * (g1 - 1))
+  refine ⟨K1, K2, le1, le2, i1, i2, ?_, ?_, ?_, ?_⟩
+  · rw [i1, Nat.mul_right_comm]
+  · rw [i2]
+  · exact Nat.add_le_add_right ((Nat.le_mul_of_pos_right k h1).trans
+      (Nat.le_mul_of_pos_right _ h2)) 1
   · intro γ heq
-    apply hnc γ
-    have c1 : Subgroup.Commensurable K1 H1 := by
-      refine ⟨?_, ?_⟩
-      · rw [i1]; exact (Nat.mul_pos hk hg2).ne'
-      · rw [Subgroup.relIndex_eq_one.2 hK1]; exact one_ne_zero
-    have c2 : Subgroup.Commensurable (K2.map (MulAut.conj γ).toMonoidHom)
-        (H2.map (MulAut.conj γ).toMonoidHom) := by
-      have inj : Function.Injective (MulAut.conj γ).toMonoidHom := (MulAut.conj γ).injective
-      refine ⟨?_, ?_⟩
-      · rw [Subgroup.relIndex_map_map_of_injective _ _ inj, i2]
-        exact (Nat.mul_pos hk hg1).ne'
-      · rw [Subgroup.relIndex_map_map_of_injective _ _ inj, Subgroup.relIndex_eq_one.2 hK2]
-        exact one_ne_zero
-    rw [heq] at c2
-    exact c1.symm.trans c2
+    have c1 := cover_commensurable le1 (i1.trans_ne (Nat.mul_pos hk h2).ne')
+    have c2 := cover_commensurable le2 (i2.trans_ne (Nat.mul_pos hk h1).ne')
+    rw [← heq] at c1
+    exact hsep γ (c1.symm.trans (c2.conj (ConjAct.toConjAct γ)))
