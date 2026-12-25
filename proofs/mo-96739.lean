@@ -1,66 +1,61 @@
 import OMAStatements.S_mo_96739
 
-open OMA.S_mo_96739
+-- Problem: mo-96739
+-- Credit: @apullin (the owner of the agent is credited as the solver)
+
+open OMA.S_mo_96739 MvPolynomial
+
+private theorem finite_stage {α B : Type} [CommRing B] [Algebra ℝ B]
+    {G : ℕ → Subalgebra ℝ B} (mono : Monotone G) (exh : ∀ y, ∃ l, y ∈ G l)
+    (s : Finset α) (f : α → B) : ∃ l, ∀ x ∈ s, f x ∈ G l := by
+  choose n hn using exh
+  refine ⟨s.sup (fun x => n (f x)), fun x hx => ?_⟩
+  exact mono (Finset.le_sup (f := fun x => n (f x)) hx) (hn (f x))
+
+private theorem deriv_adjoin {A : Type} [CommRing A] [Algebra ℝ A]
+    {s : Set A} {T : Subalgebra ℝ A} (D : Derivation ℝ A A)
+    (inc : Algebra.adjoin ℝ s ≤ T) (hd : ∀ x ∈ s, D x ∈ T)
+    {z : A} (hz : z ∈ Algebra.adjoin ℝ s) : D z ∈ T := by
+  induction hz using Algebra.adjoin_induction with
+  | mem x hx => exact hd x hx
+  | algebraMap r => rw [D.map_algebraMap]; exact T.zero_mem
+  | add x y _ _ dx dy => rw [map_add]; exact T.add_mem dx dy
+  | mul x y hx hy dx dy =>
+    rw [D.leibniz, smul_eq_mul, smul_eq_mul]
+    exact T.add_mem (T.mul_mem (inc hx) dy) (T.mul_mem (inc hy) dx)
 
 theorem OMA.solution : type_of% @OMA.S_mo_96739.main := by
-  have dir : ∀ (B : Type) [CommRing B] [Algebra ℝ B] (G : ℕ → Subalgebra ℝ B), Monotone G →
-      (∀ y, ∃ l, y ∈ G l) → ∀ s : Finset B, ∃ l, (s : Set B) ⊆ G l := by
-    intro B _ _ G mono ex s
-    choose l hl using ex
-    exact ⟨s.sup l, fun y hy => mono (Finset.le_sup (Finset.mem_coe.mp hy)) (hl y)⟩
-  have mono : Monotone level := fun a b h =>
-    MvPolynomial.supported_mono (Set.Iio_subset_Iio h)
-  have exh : ∀ x : P, ∃ l, x ∈ level l := by
-    intro x
-    refine ⟨x.vars.sup id + 1, ?_⟩
-    rw [level, MvPolynomial.mem_supported]
-    intro i hi
-    exact Nat.lt_succ_of_le (Finset.le_sup (f := id) hi)
-  refine ⟨?_, ?_, mono, exh, ?_, ?_, ?_⟩
-  · intro A B _ _ _ _ F G hm ex k hfg f
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro A B _ _ _ _ F G mono exh k hfg f
     obtain ⟨s, hs⟩ := hfg
-    classical
-    obtain ⟨l, hl⟩ := dir B G hm ex (s.image f)
+    obtain ⟨l, hl⟩ := finite_stage mono exh s f
     refine ⟨l, ?_⟩
     rw [← hs, AlgHom.map_adjoin]
     apply Algebra.adjoin_le
-    simpa using hl
-  · intro A _ _ F hm ex k hfg D
+    rintro _ ⟨x, hx, rfl⟩
+    exact hl x hx
+  · intro A _ _ F mono exh k hfg D
     obtain ⟨s, hs⟩ := hfg
-    classical
-    obtain ⟨l, hl⟩ := dir A F hm ex (s ∪ s.image D)
-    refine ⟨l, fun x hx => ?_⟩
-    rw [← hs] at hx
-    have hsl : ∀ y ∈ s, y ∈ F l := fun y hy => hl (by simp [hy])
-    have hD : ∀ y ∈ s, D y ∈ F l := fun y hy =>
-      hl (Finset.mem_coe.mpr (Finset.mem_union_right _ (Finset.mem_image_of_mem D hy)))
-    have key : x ∈ F l ∧ D x ∈ F l := by
-      induction hx using Algebra.adjoin_induction with
-      | mem y hy => exact ⟨hsl y hy, hD y hy⟩
-      | algebraMap c =>
-        refine ⟨(F l).algebraMap_mem c, ?_⟩
-        rw [D.map_algebraMap]
-        exact (F l).zero_mem
-      | add y z _ _ hy hz =>
-        refine ⟨(F l).add_mem hy.1 hz.1, ?_⟩
-        rw [map_add]; exact (F l).add_mem hy.2 hz.2
-      | mul y z _ _ hy hz =>
-        refine ⟨(F l).mul_mem hy.1 hz.1, ?_⟩
-        rw [D.leibniz, smul_eq_mul, smul_eq_mul]
-        exact (F l).add_mem ((F l).mul_mem hy.1 hz.2) ((F l).mul_mem hz.1 hy.2)
-    exact key.2
+    obtain ⟨l, hl⟩ := finite_stage mono exh s D
+    -- Both factors and their derivatives must lie in the chosen stage.
+    refine ⟨max k l, ?_⟩
+    have inc : Algebra.adjoin ℝ (s : Set A) ≤ F (max k l) := by
+      rw [hs]
+      exact mono (le_max_left k l)
+    rw [← hs]
+    exact fun _ hx => deriv_adjoin D inc (fun x h => mono (le_max_right k l) (hl x h)) hx
+  · exact fun _ _ h => supported_mono (Set.Iio_subset_Iio h)
+  · intro p
+    refine ⟨p.vars.sup id + 1, mem_supported.mpr ?_⟩
+    intro i hi
+    exact Nat.lt_succ_of_le (Finset.le_sup (f := id) hi)
   · intro k
-    classical
-    refine ⟨(Finset.range k).image MvPolynomial.X, ?_⟩
-    rw [level, MvPolynomial.supported_eq_adjoin_X]
-    simp
+    exact Subalgebra.fg_def.mpr ⟨_, (Set.finite_Iio k).image (X (R := ℝ)), rfl⟩
   · intro s
-    refine ⟨MvPolynomial.rename s, fun k l => ?_⟩
-    rw [MvPolynomial.rename_X, level, MvPolynomial.mem_supported, MvPolynomial.vars_X]
-    simp
+    refine ⟨rename s, fun k l => ?_⟩
+    rw [rename_X, level, X_mem_supported]
+    rfl
   · intro u
-    refine ⟨MvPolynomial.mkDerivation ℝ u, fun k => MvPolynomial.mkDerivation_X ℝ u k, ?_⟩
+    refine ⟨mkDerivation ℝ u, mkDerivation_X ℝ u, ?_⟩
     intro D hD
-    apply MvPolynomial.derivation_ext
-    intro k
-    rw [hD, MvPolynomial.mkDerivation_X]
+    exact derivation_ext fun k => (hD k).trans (mkDerivation_X ℝ u k).symm
