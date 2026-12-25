@@ -1,58 +1,28 @@
 import OMAStatements.S_mo_416070
-import Mathlib
+
+-- Problem: mo-416070
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
 open CategoryTheory CategoryTheory.Limits AlgebraicGeometry
 
+universe u
+
+private theorem etale_open_iff_mono {X Y : Scheme.{u}} (f : X ⟶ Y) [Etale f] :
+    IsOpenImmersion f ↔ Mono f :=
+  ⟨fun _ => inferInstance, fun _ => IsOpenImmersion.of_flat_of_mono f⟩
+
+private theorem etale_site_mono_iff {Y : Scheme.{u}} {U V : Y.Etale} (φ : U ⟶ V) :
+    Mono φ.left ↔ Mono φ := by
+  -- The composite forgetful functor is faithful and preserves pullbacks.
+  let F := Scheme.Etale.forget Y ⋙ Over.forget Y
+  change Mono (F.map φ) ↔ Mono φ
+  exact ⟨fun h => F.mono_of_mono_map h, fun _ => inferInstance⟩
+
 theorem OMA.solution : type_of% @OMA.S_mo_416070.main := by
-  have hScheme : ∀ {X Y : Scheme} (f : X ⟶ Y), Etale f → (IsOpenImmersion f ↔ Mono f) := by
-    intro X Y f hf
-    constructor
-    · intro hOpen
-      exact inferInstance
-    · intro hMono
-      have ⟨hFlat, _, hLfp⟩ := (Etale.iff_flat_and_formallyUnramified (f := f)).1 hf
-      exact IsOpenImmersion.of_flat_of_mono f
-  refine ⟨hScheme, ?_, ?_⟩
-  · intro Y U V φ
-    have hEtaleLeft : Etale φ.left := inferInstance
-    refine (hScheme φ.left hEtaleLeft).trans ?_
-    constructor
-    · intro hMonoLeft
-      constructor
-      intro W g₁ g₂ hg
-      apply (Scheme.Etale.forget Y).map_injective
-      apply (Over.forget Y).map_injective
-      have h : (Scheme.Etale.forget Y ⋙ Over.forget Y).map g₁ ≫
-          (Scheme.Etale.forget Y ⋙ Over.forget Y).map φ =
-          (Scheme.Etale.forget Y ⋙ Over.forget Y).map g₂ ≫
-          (Scheme.Etale.forget Y ⋙ Over.forget Y).map φ := by
-        simpa only [Functor.map_comp] using congrArg (Scheme.Etale.forget Y ⋙ Over.forget Y).map hg
-      have hφl : (Scheme.Etale.forget Y ⋙ Over.forget Y).map φ = φ.left := by
-        dsimp only [Functor.comp_map, Scheme.Etale.forget, MorphismProperty.Over.forget,
-          MorphismProperty.Comma.forget, Over.forget_map]
-        rfl
-      rw [hφl] at h
-      exact (cancel_mono φ.left).1 h
-    · intro hMonoPhi
-      constructor
-      intro W g₁ g₂ hg
-      have : Mono ((Scheme.Etale.forget Y ⋙ Over.forget Y).map φ) :=
-        Functor.map_mono (Scheme.Etale.forget Y ⋙ Over.forget Y) φ
-      have hφ : Mono φ.left := this
-      exact (cancel_mono φ.left).1 hg
+  refine ⟨?_, ?_, ?_⟩
   · intro X Y f hf
-    refine (hScheme f hf).trans ?_
-    constructor
-    · intro hMono
-      exact inferInstance
-    · intro hDiagIso
-      constructor
-      intro W g₁ g₂ hg
-      let l : W ⟶ pullback f f := pullback.lift g₁ g₂ hg
-      have h1 : l ≫ inv (pullback.diagonal f) ≫ pullback.diagonal f ≫ pullback.fst f f = g₁ := by
-        rw [IsIso.inv_hom_id_assoc, pullback.lift_fst]
-      have h2 : l ≫ inv (pullback.diagonal f) ≫ pullback.diagonal f ≫ pullback.snd f f = g₂ := by
-        rw [IsIso.inv_hom_id_assoc, pullback.lift_snd]
-      rw [pullback.diagonal_fst, Category.comp_id] at h1
-      rw [pullback.diagonal_snd, Category.comp_id] at h2
-      exact h1.symm.trans h2
+    exact etale_open_iff_mono f
+  · intro Y U V φ
+    exact (etale_open_iff_mono φ.left).trans (etale_site_mono_iff φ)
+  · intro X Y f hf
+    exact (etale_open_iff_mono f).trans (pullback.isIso_diagonal_iff f).symm
