@@ -1,230 +1,174 @@
 import OMAStatements.S_mo_284023
 
-/-!
-Source: https://mathoverflow.net/questions/284023
-Credit: @Kay0k1
+-- Problem: mo-284023
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
-The comparison map between the Serre functors is defined by the trace pairing. Its iterates carry the
-products of one ring to the products of the other.
--/
+open CategoryTheory OMA.S_mo_284023
 
-open CategoryTheory
+noncomputable section
+namespace SerreTransport
 
-namespace OMA.S_mo_284023
+variable {k : Type*} [Field k] {C D : Type*} [Category C] [Category D]
+  [Preadditive C] [Preadditive D] [Linear k C] [Linear k D]
+  (s : Serre k C) (t : Serre k D) (F : C ⥤ D)
+  [F.IsEquivalence] [F.Additive] [F.Linear k]
 
-section Comparison
+def onHom (k : Type*) [Field k] [Linear k C] [Linear k D] (G : C ⥤ D)
+    [G.IsEquivalence] [G.Additive] [G.Linear k] (X Y : C) :
+    (X ⟶ Y) ≃ₗ[k] (G.obj X ⟶ G.obj Y) :=
+  LinearEquiv.ofBijective (G.mapLinearMap k) ⟨G.map_injective, G.map_surjective⟩
 
-variable {k : Type*} [Field k] {C D : Type*} [Category C] [Category D] [Preadditive C]
-  [Preadditive D] [Linear k C] [Linear k D]
+-- Turn the Serre pairing around, using reflexivity of the finite Hom space.
+def flipPair (X Y : C) : (Y ⟶ s.S.obj X) ≃ₗ[k] Module.Dual k (X ⟶ Y) :=
+  letI := s.finite Y (s.S.obj X)
+  (Module.evalEquiv k _).trans (s.dual X Y).dualMap
 
-lemma sep (s : Serre k C) {X Y : C} {h h' : Y ⟶ s.S.obj X}
-    (H : ∀ g, s.dual X Y g h = s.dual X Y g h') : h = h' := by
-  rw [← sub_eq_zero]
-  refine (Module.forall_dual_apply_eq_zero_iff k (h - h')).1 fun f => ?_
-  obtain ⟨g, rfl⟩ := (s.dual X Y).surjective f
-  rw [map_sub, H g, sub_self]
+def testPair (X Y : C) :
+    (F.obj Y ⟶ t.S.obj (F.obj X)) ≃ₗ[k] Module.Dual k (X ⟶ Y) :=
+  (flipPair t (F.obj X) (F.obj Y)).trans (onHom k F X Y).dualMap
 
-lemma rep (s : Serre k C) {X Y : C} (l : (X ⟶ Y) →ₗ[k] k) :
-    ∃ h : Y ⟶ s.S.obj X, ∀ g, s.dual X Y g h = l g := by
-  haveI := s.finite Y (s.S.obj X)
-  refine ⟨(Module.evalEquiv k (Y ⟶ s.S.obj X)).symm (l ∘ₗ (s.dual X Y).symm.toLinearMap),
-    fun g => ?_⟩
-  rw [Module.apply_evalEquiv_symm_apply]
-  simp
+def compareHom (X Y : C) :
+    (Y ⟶ s.S.obj X) ≃ₗ[k] (F.obj Y ⟶ t.S.obj (F.obj X)) :=
+  (flipPair s X Y).trans (testPair t F X Y).symm
 
-lemma dual_one (s : Serre k C) {X Y : C} (g : X ⟶ Y) (h : Y ⟶ s.S.obj X) :
-    s.dual X Y g h = s.dual X X (𝟙 X) (g ≫ h) := by
-  rw [← s.right, Category.id_comp]
+lemma pair_compare {X Y : C} (g : X ⟶ Y) (h : Y ⟶ s.S.obj X) :
+    t.dual _ _ (F.map g) (compareHom s t F X Y h) = s.dual X Y g h := by
+  change testPair t F X Y (compareHom s t F X Y h) g = flipPair s X Y h g
+  simp only [compareHom, LinearEquiv.trans_apply, LinearEquiv.apply_symm_apply]
 
-variable (F : C ⥤ D) [F.IsEquivalence] [F.Additive] [F.Linear k]
+lemma test_ext {X Y : C} {u v : F.obj Y ⟶ t.S.obj (F.obj X)}
+    (h : ∀ g : X ⟶ Y, t.dual _ _ (F.map g) u = t.dual _ _ (F.map g) v) : u = v :=
+  (testPair t F X Y).injective (LinearMap.ext h)
 
-variable (k) in
-/-- The functor on Hom spaces as a linear equivalence. -/
-noncomputable def homE (X Y : C) : (X ⟶ Y) ≃ₗ[k] (F.obj X ⟶ F.obj Y) :=
-  LinearEquiv.ofBijective (F.mapLinearMap k) ⟨F.map_injective, F.map_surjective⟩
+-- Evaluate the comparison at the identity of S X to obtain the representing arrow.
+def component (X : C) : F.obj (s.S.obj X) ⟶ t.S.obj (F.obj X) :=
+  compareHom s t F X _ (𝟙 _)
 
-lemma homE_apply {X Y : C} (f : X ⟶ Y) : homE k F X Y f = F.map f := rfl
+lemma comp_component {X Y : C} (h : Y ⟶ s.S.obj X) :
+    F.map h ≫ component s t F X = compareHom s t F X Y h := by
+  apply test_ext t F
+  intro g
+  rw [← t.right, ← F.map_comp, component, pair_compare, pair_compare, s.right, Category.comp_id]
 
-lemma exists_theta (s : Serre k C) (t : Serre k D) (X : C) :
-    ∃ θ : F.obj (s.S.obj X) ⟶ t.S.obj (F.obj X), ∀ (Y : C) (g : X ⟶ Y) (h : Y ⟶ s.S.obj X),
-      t.dual (F.obj X) (F.obj Y) (F.map g) (F.map h ≫ θ) = s.dual X Y g h := by
-  obtain ⟨θ, hθ⟩ := rep t (X := F.obj X) (Y := F.obj (s.S.obj X))
-    ((s.dual X X (𝟙 X)) ∘ₗ (homE k F X (s.S.obj X)).symm.toLinearMap)
-  refine ⟨θ, fun Y g h => ?_⟩
-  rw [← t.right, ← F.map_comp, hθ, dual_one s g h, LinearMap.comp_apply, LinearEquiv.coe_coe,
-    ← homE_apply (k := k), LinearEquiv.symm_apply_apply]
+lemma natural {X Y : C} (f : X ⟶ Y) :
+    F.map (s.S.map f) ≫ component s t F Y =
+      component s t F X ≫ t.S.map (F.map f) := by
+  rw [comp_component]
+  apply test_ext t F
+  intro g
+  rw [← t.left, ← F.map_comp, component, pair_compare, pair_compare, s.left, Category.id_comp]
 
-lemma theta_iso (s : Serre k C) (t : Serre k D) (X : C)
-    (θ : F.obj (s.S.obj X) ⟶ t.S.obj (F.obj X))
-    (hθ : ∀ (Y : C) (g : X ⟶ Y) (h : Y ⟶ s.S.obj X),
-      t.dual (F.obj X) (F.obj Y) (F.map g) (F.map h ≫ θ) = s.dual X Y g h) : IsIso θ := by
-  have inj : ∀ {Y : C} (h h' : Y ⟶ s.S.obj X), F.map h ≫ θ = F.map h' ≫ θ → h = h' := by
-    intro Y h h' H
-    refine sep s fun g => ?_
-    rw [← hθ, ← hθ, H]
-  have surj : ∀ {Y : C} (m : F.obj Y ⟶ t.S.obj (F.obj X)), ∃ h : Y ⟶ s.S.obj X,
-      F.map h ≫ θ = m := by
-    intro Y m
-    obtain ⟨h, hh⟩ := rep s (X := X) (Y := Y)
-      ((LinearMap.applyₗ m) ∘ₗ (t.dual (F.obj X) (F.obj Y)).toLinearMap ∘ₗ F.mapLinearMap k)
-    refine ⟨h, sep t fun g => ?_⟩
-    obtain ⟨g, rfl⟩ := F.map_surjective g
-    rw [hθ, hh]
+lemma component_iso (X : C) : IsIso (component s t F X) := by
+  let e := F.objObjPreimageIso (t.S.obj (F.obj X))
+  obtain ⟨h, hh⟩ := (compareHom s t F X _).surjective e.hom
+  let r := e.inv ≫ F.map h
+  have hr : r ≫ component s t F X = 𝟙 _ := by
+    unfold r
+    rw [Category.assoc, comp_component, hh, e.inv_hom_id]
+  refine ⟨r, ?_, hr⟩
+  obtain ⟨u, hu⟩ := F.map_surjective (component s t F X ≫ r)
+  have he : u = 𝟙 _ := by
+    apply (compareHom s t F X _).injective
+    rw [← comp_component, hu, Category.assoc, hr, Category.comp_id]
     rfl
-  let Y := F.objPreimage (t.S.obj (F.obj X))
-  let e : F.obj Y ≅ t.S.obj (F.obj X) := F.objObjPreimageIso _
-  obtain ⟨h, hh⟩ := surj e.hom
-  have h1 : (e.inv ≫ F.map h) ≫ θ = 𝟙 _ := by rw [Category.assoc, hh, e.inv_hom_id]
-  refine ⟨e.inv ≫ F.map h, ?_, h1⟩
-  obtain ⟨p, hp⟩ := F.map_surjective (θ ≫ e.inv ≫ F.map h)
-  have h2 : p = 𝟙 _ := inj _ _ (by
-    rw [hp, Category.assoc, h1, F.map_id, Category.comp_id, Category.id_comp])
-  rw [← hp, h2, F.map_id]
+  rw [← hu, he, F.map_id]
 
-theorem serre_comm (s : Serre k C) (t : Serre k D) : Nonempty (s.S ⋙ F ≅ F ⋙ t.S) := by
-  choose θ hθ using exists_theta F s t
-  haveI : ∀ X, IsIso (θ X) := fun X => theta_iso F s t X (θ X) (hθ X)
-  refine ⟨NatIso.ofComponents (fun X => asIso (θ X)) ?_⟩
-  intro X X₁ f
-  change F.map (s.S.map f) ≫ θ X₁ = θ X ≫ t.S.map (F.map f)
-  refine sep t fun g => ?_
-  obtain ⟨g, rfl⟩ := F.map_surjective g
-  have h1 : t.dual (F.obj X₁) (F.obj (s.S.obj X)) (F.map g) (θ X ≫ t.S.map (F.map f))
-      = s.dual X (s.S.obj X) (f ≫ g) (𝟙 _) := by
-    rw [← t.left, ← F.map_comp, ← hθ X _ (f ≫ g) (𝟙 _), F.map_id, Category.id_comp]
-  rw [hθ, h1, s.left, Category.id_comp]
+def serreIso : s.S ⋙ F ≅ F ⋙ t.S :=
+  letI := component_iso s t F
+  NatIso.ofComponents (fun X => asIso (component s t F X)) (fun f => natural s t F f)
 
-end Comparison
+def twistIso [HasShift C ℤ] [HasShift D ℤ] [F.CommShift ℤ] (n : ℤ) :
+    s.twist n ⋙ F ≅ F ⋙ t.twist n :=
+  Functor.isoWhiskerLeft s.S (F.commShiftIso (-n)) ≪≫
+    Functor.isoWhiskerRight (serreIso s t F) (shiftFunctor D (-n))
 
 section Powers
 
-variable {C D : Type*} [Category C] [Category D] {F : C ⥤ D} {T : C ⥤ C} {T' : D ⥤ D}
+variable {A B : Type*} [Category A] [Category B]
+  {T : A ⥤ A} {U : B ⥤ B} {G : A ⥤ B} (e : T ⋙ G ≅ G ⋙ U)
 
-/-- The comparison of the powers. -/
-def Th (θ : T ⋙ F ≅ F ⋙ T') : ∀ (m : ℕ) (X : C),
-    F.obj ((pow T m).obj X) ≅ (pow T' m).obj (F.obj X)
-  | 0, _ => Iso.refl _
-  | m + 1, X => θ.app ((pow T m).obj X) ≪≫ T'.mapIso (Th θ m X)
+def iter (X : A) : ∀ m : ℕ, G.obj ((pow T m).obj X) ≅ (pow U m).obj (G.obj X)
+  | 0 => Iso.refl _
+  | m + 1 => e.app ((pow T m).obj X) ≪≫ U.mapIso (iter X m)
 
-lemma Th_nat (θ : T ⋙ F ≅ F ⋙ T') (m : ℕ) {X Y : C} (f : X ⟶ Y) :
-    F.map ((pow T m).map f) ≫ (Th θ m Y).hom = (Th θ m X).hom ≫ (pow T' m).map (F.map f) := by
-  induction m with
-  | zero =>
-    change F.map f ≫ 𝟙 _ = 𝟙 _ ≫ F.map f
-    rw [Category.comp_id, Category.id_comp]
-  | succ m ih =>
-    change F.map (T.map ((pow T m).map f)) ≫ (θ.hom.app _ ≫ T'.map (Th θ m Y).hom)
-      = (θ.hom.app _ ≫ T'.map (Th θ m X).hom) ≫ T'.map ((pow T' m).map (F.map f))
-    have h1 : F.map (T.map ((pow T m).map f)) ≫ θ.hom.app _
-        = θ.hom.app _ ≫ T'.map (F.map ((pow T m).map f)) := θ.hom.naturality ((pow T m).map f)
-    rw [← Category.assoc, h1, Category.assoc, Category.assoc, ← T'.map_comp, ← T'.map_comp, ih]
-
-lemma Th_add (θ : T ⋙ F ≅ F ⋙ T') (b : ℕ) (X : C) (a : ℕ) :
-    F.map (powAdd T b X a).hom ≫ (Th θ a ((pow T b).obj X)).hom ≫ (pow T' a).map (Th θ b X).hom
-      = (Th θ (b + a) X).hom ≫ (powAdd T' b (F.obj X) a).hom := by
+lemma iter_nat {X Y : A} (f : X ⟶ Y) (a : ℕ) :
+    G.map ((pow T a).map f) ≫ (iter e Y a).hom =
+      (iter e X a).hom ≫ (pow U a).map (G.map f) := by
   induction a with
-  | zero =>
-    change F.map (𝟙 _) ≫ 𝟙 _ ≫ (Th θ b X).hom = (Th θ b X).hom ≫ 𝟙 _
-    rw [F.map_id, Category.id_comp, Category.id_comp, Category.comp_id]
+  | zero => simp [iter, pow]
   | succ a ih =>
-    change F.map (T.map (powAdd T b X a).hom) ≫
-        (θ.hom.app _ ≫ T'.map (Th θ a ((pow T b).obj X)).hom) ≫
-          T'.map ((pow T' a).map (Th θ b X).hom)
-      = (θ.hom.app _ ≫ T'.map (Th θ (b + a) X).hom) ≫ T'.map (powAdd T' b (F.obj X) a).hom
-    have h1 : F.map (T.map (powAdd T b X a).hom) ≫ θ.hom.app _
-        = θ.hom.app _ ≫ T'.map (F.map (powAdd T b X a).hom) :=
-      θ.hom.naturality (powAdd T b X a).hom
-    rw [Category.assoc, Category.assoc, ← T'.map_comp, ← T'.map_comp, ← ih, ← Category.assoc, h1,
-      Category.assoc, ← T'.map_comp]
+    simp only [iter, pow, Functor.comp_map, Iso.trans_hom, Functor.mapIso_hom, Category.assoc]
+    have h := e.hom.naturality ((pow T a).map f)
+    simp only [Functor.comp_map] at h
+    erw [← Category.assoc, h, Category.assoc, ← U.map_comp, ih, U.map_comp]
+    rfl
 
-lemma Th_nat_inv (θ : T ⋙ F ≅ F ⋙ T') (m : ℕ) {X Y : C} (f : X ⟶ Y) :
-    (Th θ m X).inv ≫ F.map ((pow T m).map f) = (pow T' m).map (F.map f) ≫ (Th θ m Y).inv := by
-  rw [Iso.inv_comp_eq, ← Category.assoc, ← Th_nat, Category.assoc, Iso.hom_inv_id,
-    Category.comp_id]
-
-lemma anti_key (θ : T ⋙ F ≅ F ⋙ T') {L : C} {a b : ℕ} (x : (pow T a).obj L ⟶ L)
-    (y : (pow T b).obj L ⟶ L) :
-    (Th θ (b + a) L).inv ≫ F.map (antiMul T x y)
-      = antiMul T' ((Th θ a L).inv ≫ F.map x) ((Th θ b L).inv ≫ F.map y) := by
-  have h1 : (powAdd T' b (F.obj L) a).hom = (Th θ (b + a) L).inv ≫
-      F.map (powAdd T b L a).hom ≫ (Th θ a ((pow T b).obj L)).hom ≫
-        (pow T' a).map (Th θ b L).hom := by
-    rw [Th_add, Iso.inv_hom_id_assoc]
-  unfold antiMul
-  rw [h1, F.map_comp, F.map_comp]
-  simp only [Category.assoc]
-  congr 2
-  rw [← Category.assoc ((pow T' a).map (Th θ b L).hom), ← (pow T' a).map_comp,
-    Iso.hom_inv_id_assoc, ← Category.assoc ((pow T' a).map (F.map y)), ← Th_nat_inv,
-    Category.assoc, Iso.hom_inv_id_assoc]
-
-lemma can_key (θ : T ⋙ F ≅ F ⋙ T') {L : C} {a b : ℕ} (x : L ⟶ (pow T a).obj L)
-    (y : L ⟶ (pow T b).obj L) :
-    F.map (canMul T x y) ≫ (Th θ (b + a) L).hom
-      = canMul T' (F.map x ≫ (Th θ a L).hom) (F.map y ≫ (Th θ b L).hom) := by
-  have h1 : F.map (powAdd T b L a).inv ≫ (Th θ (b + a) L).hom
-      = (Th θ a ((pow T b).obj L)).hom ≫ (pow T' a).map (Th θ b L).hom ≫
-        (powAdd T' b (F.obj L) a).inv := by
-    rw [← cancel_mono (powAdd T' b (F.obj L) a).hom]
-    simp only [Category.assoc, Iso.inv_hom_id, Category.comp_id]
-    rw [← Th_add, ← Category.assoc, ← F.map_comp, Iso.inv_hom_id, F.map_id, Category.id_comp]
-  unfold canMul
-  rw [F.map_comp, F.map_comp]
-  simp only [Category.assoc]
-  rw [h1, ← Category.assoc (F.map ((pow T a).map y)), Th_nat, (pow T' a).map_comp]
-  simp only [Category.assoc]
+-- Compatibility with the specific reassociation used by both products.
+lemma iter_add (X : A) (b a : ℕ) :
+    (iter e X (b + a)).hom ≫ (powAdd U b (G.obj X) a).hom =
+      G.map (powAdd T b X a).hom ≫ (iter e ((pow T b).obj X) a).hom ≫
+        (pow U a).map (iter e X b).hom := by
+  induction a with
+  | zero => simp [powAdd, iter, pow]
+  | succ a ih =>
+    simp only [iter, powAdd, pow, Functor.comp_map, Iso.trans_hom,
+      Functor.mapIso_hom, Category.assoc]
+    have h := e.hom.naturality (powAdd T b X a).hom
+    simp only [Functor.comp_map] at h
+    erw [← U.map_comp, ih, U.map_comp, U.map_comp, ← Category.assoc, ← h, Category.assoc]
+    rfl
 
 end Powers
 
-end OMA.S_mo_284023
+section
 
-open OMA.S_mo_284023 in
+variable {T : C ⥤ C} {U : D ⥤ D} {G : C ⥤ D} (e : T ⋙ G ≅ G ⋙ U)
+  {L : C} {a b : ℕ}
+
+lemma anti_product (x : (pow T a).obj L ⟶ L) (y : (pow T b).obj L ⟶ L) :
+    (iter e L (b + a)).inv ≫ G.map (antiMul T x y) =
+      antiMul U ((iter e L a).inv ≫ G.map x) ((iter e L b).inv ≫ G.map y) := by
+  apply (iter e L (b + a)).inv_comp_eq.mpr
+  unfold antiMul
+  rw [← Category.assoc (iter e L (b + a)).hom, iter_add, Category.assoc, Category.assoc,
+    ← Category.assoc ((pow U a).map (iter e L b).hom), ← Functor.map_comp,
+    Iso.hom_inv_id_assoc, ← Category.assoc (iter e ((pow T b).obj L) a).hom,
+    ← iter_nat, Category.assoc, Iso.hom_inv_id_assoc, G.map_comp, G.map_comp]
+
+lemma can_product (x : L ⟶ (pow T a).obj L) (y : L ⟶ (pow T b).obj L) :
+    G.map (canMul T x y) ≫ (iter e L (b + a)).hom =
+      canMul U (G.map x ≫ (iter e L a).hom) (G.map y ≫ (iter e L b).hom) := by
+  apply (cancel_mono (powAdd U b (G.obj L) a).hom).mp
+  unfold canMul
+  rw [Category.assoc, iter_add, ← G.map_comp_assoc, Category.assoc, Category.assoc,
+    Iso.inv_hom_id, Category.comp_id, G.map_comp, Category.assoc, ← Category.assoc
+      (G.map ((pow T a).map y)), iter_nat, Category.assoc, ← Functor.map_comp]
+  simp only [Category.assoc, Iso.inv_hom_id, Category.comp_id]
+
+end
+
+end SerreTransport
+end
+
+open SerreTransport
+
 theorem OMA.solution : type_of% @OMA.S_mo_284023.main := by
   intro k _ C D _ _ _ _ _ _ _ _ s t F _ _ _ _
-  have h0 := serre_comm F s t
-  refine ⟨h0, fun n L => ?_⟩
-  obtain ⟨σ⟩ := h0
-  let θ : s.twist n ⋙ F ≅ F ⋙ t.twist n :=
-    NatIso.ofComponents (fun X => (F.commShiftIso (-n)).app (s.S.obj X) ≪≫
-      (shiftFunctor D (-n)).mapIso (σ.app X)) (by
-        intro X Y f
-        change F.map ((shiftFunctor C (-n)).map (s.S.map f)) ≫
-            ((F.commShiftIso (-n)).hom.app (s.S.obj Y) ≫ (shiftFunctor D (-n)).map (σ.hom.app Y))
-          = ((F.commShiftIso (-n)).hom.app (s.S.obj X) ≫ (shiftFunctor D (-n)).map (σ.hom.app X)) ≫
-            (shiftFunctor D (-n)).map (t.S.map (F.map f))
-        have h1 : F.map ((shiftFunctor C (-n)).map (s.S.map f)) ≫
-            (F.commShiftIso (-n)).hom.app (s.S.obj Y)
-          = (F.commShiftIso (-n)).hom.app (s.S.obj X) ≫
-            (shiftFunctor D (-n)).map (F.map (s.S.map f)) :=
-          (F.commShiftIso (-n)).hom.naturality (s.S.map f)
-        have h2 : F.map (s.S.map f) ≫ σ.hom.app Y = σ.hom.app X ≫ t.S.map (F.map f) :=
-          σ.hom.naturality f
-        rw [← Category.assoc, h1, Category.assoc, Category.assoc, ← Functor.map_comp,
-          ← Functor.map_comp, h2])
+  refine ⟨⟨serreIso s t F⟩, ?_⟩
+  intro n L
+  let e := twistIso s t F n
   constructor
-  · let φ : ∀ m, ((pow (s.twist n) m).obj L ⟶ L) ≃ₗ[k]
-        ((pow (t.twist n) m).obj (F.obj L) ⟶ F.obj L) := fun m =>
-      (homE k F _ _).trans (Linear.homCongr k (Th θ m L) (Iso.refl _))
-    have hφ : ∀ m x, φ m x = (Th θ m L).inv ≫ F.map x := by
-      intro m x
-      change ((Th θ m L).inv ≫ F.map x) ≫ 𝟙 _ = _
-      rw [Category.comp_id]
-    refine ⟨φ, ?_, fun a b x y => ?_⟩
-    · refine (hφ 0 (𝟙 L)).trans ?_
-      change 𝟙 _ ≫ F.map (𝟙 L) = 𝟙 _
-      rw [Category.id_comp, F.map_id]
-    · rw [hφ, hφ, hφ]
-      exact anti_key θ x y
-  · let φ : ∀ m, (L ⟶ (pow (s.twist n) m).obj L) ≃ₗ[k]
-        (F.obj L ⟶ (pow (t.twist n) m).obj (F.obj L)) := fun m =>
-      (homE k F _ _).trans (Linear.homCongr k (Iso.refl _) (Th θ m L))
-    have hφ : ∀ m x, φ m x = F.map x ≫ (Th θ m L).hom := by
-      intro m x
-      change (𝟙 _ ≫ F.map x) ≫ (Th θ m L).hom = _
-      rw [Category.id_comp]
-    refine ⟨φ, ?_, fun a b x y => ?_⟩
-    · refine (hφ 0 (𝟙 L)).trans ?_
-      change F.map (𝟙 L) ≫ 𝟙 _ = 𝟙 _
-      rw [Category.comp_id, F.map_id]
-    · rw [hφ, hφ, hφ]
-      exact can_key θ x y
+  · refine ⟨fun m => (onHom k F _ L).trans
+      (Linear.homCongr k (iter e L m) (Iso.refl _)), ?_, ?_⟩
+    · change (𝟙 (F.obj L) ≫ F.map (𝟙 L)) ≫ 𝟙 (F.obj L) = 𝟙 (F.obj L)
+      simp
+    · intro a b x y
+      simp only [LinearEquiv.trans_apply, Linear.homCongr_apply, Iso.refl_hom, Category.comp_id]
+      exact anti_product e x y
+  · refine ⟨fun m => (onHom k F L _).trans
+      (Linear.homCongr k (Iso.refl _) (iter e L m)), ?_, ?_⟩
+    · change (𝟙 (F.obj L) ≫ F.map (𝟙 L)) ≫ 𝟙 (F.obj L) = 𝟙 (F.obj L)
+      simp
+    · intro a b x y
+      simp only [LinearEquiv.trans_apply, Linear.homCongr_apply, Iso.refl_inv, Category.id_comp]
+      exact can_product e x y
