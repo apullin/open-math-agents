@@ -1,506 +1,369 @@
 import OMAStatements.S_mo_187308
 
+-- Problem: mo-187308
+-- Credit: @apullin (the owner of the agent is credited as the solver)
+
 open OMA.S_mo_187308
+namespace OrbitCalc
+noncomputable section
+variable {n : ℕ} [NeZero n] (H : AddSubgroup (ZMod n))
 
-namespace W187308
+open scoped Classical
 
-variable {n : ℕ} [NeZero n] {H : AddSubgroup (ZMod n)}
+-- Coordinates on diagonal orbits.
+def spread (a : (ZMod n ⧸ H) → ℤ) : Fn H :=
+  fun c x => a (c - (x : ZMod n ⧸ H))
 
-lemma quotEquiv {A T : Type} [AddCommGroup A] [AddCommGroup T] (Z B : AddSubgroup A) (φ : A →+ T)
-    (hs : ∀ t, ∃ z ∈ Z, φ z = t) (hk : ∀ z ∈ Z, φ z = 0 ↔ z ∈ B) :
-    Nonempty (Z ⧸ B.addSubgroupOf Z ≃+ T) := by
-  have h1 : B.addSubgroupOf Z = (φ.comp Z.subtype).ker := by
-    ext z
-    rw [AddSubgroup.mem_addSubgroupOf, AddMonoidHom.mem_ker]
-    exact (hk z z.2).symm
-  rw [h1]
-  refine ⟨QuotientAddGroup.quotientKerEquivOfSurjective _ ?_⟩
-  intro t
-  obtain ⟨z, hz, h⟩ := hs t
-  exact ⟨⟨z, hz⟩, h⟩
+def V : AddSubgroup (Fn H) where
+  carrier := {f | ∀ (g : ZMod n) c x, f ((g : ZMod n ⧸ H) + c) (g + x) = f c x}
+  zero_mem' := fun _ _ _ => rfl
+  add_mem' := fun {a b} ha hb g c x => by simp [ha g c x, hb g c x]
+  neg_mem' := fun {a} ha g c x => by simp [ha g c x]
 
-lemma quotTriv {A : Type} [AddCommGroup A] (Z B : AddSubgroup A) (h : Z ≤ B) :
-    Subsingleton (Z ⧸ B.addSubgroupOf Z) := by
-  rw [QuotientAddGroup.subsingleton_iff]
-  exact AddSubgroup.addSubgroupOf_eq_top.2 h
+def diag : ℤ →+ Fn H :=
+  AddMonoidHom.mk' (fun z _ _ => z) fun _ _ => rfl
 
-/-- Invariant functions. -/
-def Inv (f : Fn H) : Prop := ∀ (g : ZMod n) c x, f ((g : ZMod n ⧸ H) + c) (g + x) = f c x
+abbrev C := (diag H).range
 
-def cst (a : ℤ) : Fn H := fun _ _ => a
-
-lemma mem_mid {k j : ℕ} (h1 : 1 ≤ j) (h2 : j ≤ 2 * k) (f : Fn H) : f ∈ Ch H k j ↔ Inv f := by
-  obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
-  constructor
-  · exact fun h => h.1
-  · refine fun h => ⟨h, ?_, fun h3 => by omega⟩
-    intro c x y hy
-    have : y = 0 := hy
-    simp [this]
-
-lemma mem_zero {k : ℕ} (f : Fn H) : f ∈ Ch H k 0 ↔ ∃ a, f = cst a := by
-  constructor
-  · rintro ⟨h, h2, -⟩
-    refine ⟨f 0 0, ?_⟩
-    funext c x
-    induction c using QuotientAddGroup.induction_on with
-    | H g =>
-      have e1 := h g 0 0
-      have e2 := h2 (g : ZMod n ⧸ H) g (x - g) trivial
-      rw [add_sub_cancel] at e2
-      rw [e2]
-      have e3 : f (g : ZMod n ⧸ H) g = f 0 0 := by simpa using e1
-      exact e3
-  · rintro ⟨a, rfl⟩
-    exact ⟨fun _ _ _ => rfl, fun _ _ _ _ => rfl, fun h => by omega⟩
-
-lemma mem_high {k j : ℕ} (h : 2 * k < j) (f : Fn H) : f ∈ Ch H k j ↔ f = 0 := by
-  constructor
-  · exact fun hf => hf.2.2 h
-  · rintro rfl; exact zero_mem _
-
-lemma inv_cst (a : ℤ) : Inv (cst a : Fn H) := fun _ _ _ => rfl
-
-lemma inv_eq {f : Fn H} (h : Inv f) (c : ZMod n ⧸ H) (x : ZMod n) :
-    f c x = f (c - (x : ZMod n ⧸ H)) 0 := by
-  have := h x (c - x) 0
-  rw [add_sub_cancel, add_zero] at this
-  exact this
-
-/-- The invariant function with prescribed values on `x = 0`. -/
-def ext0 (ψ : ZMod n ⧸ H → ℤ) : Fn H := fun c x => ψ (c - (x : ZMod n ⧸ H))
-
-lemma inv_ext0 (ψ : ZMod n ⧸ H → ℤ) : Inv (ext0 ψ : Fn H) := by
+lemma spread_mem (a : (ZMod n ⧸ H) → ℤ) : spread H a ∈ V H := by
   intro g c x
-  simp only [ext0, QuotientAddGroup.mk_add]
-  congr 1
-  abel
+  simp [spread, QuotientAddGroup.mk_add]
 
-noncomputable instance : Fintype (ZMod n ⧸ H) := Fintype.ofFinite _
-
-instance : One (ZMod n ⧸ H) := ⟨((1 : ZMod n) : ZMod n ⧸ H)⟩
-
-lemma one_eq : ((1 : ZMod n) : ZMod n ⧸ H) = 1 := rfl
-
-/-- Total mass of an invariant function. -/
-noncomputable def S : Fn H →+ ℤ := AddMonoidHom.mk' (fun f => ∑ c, f c 0) fun a b => by
-  simp [Finset.sum_add_distrib]
-
-lemma S_apply (f : Fn H) : S f = ∑ c, f c 0 := rfl
-
-lemma sum_quot (ψ : ZMod n ⧸ H → ℤ) :
-    ∑ x : ZMod n, ψ (x : ZMod n ⧸ H) = Nat.card H * ∑ c, ψ c := by
-  classical
-  rw [← Finset.sum_fiberwise (s := Finset.univ) (g := fun x : ZMod n => (x : ZMod n ⧸ H)),
-    Finset.mul_sum]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [Finset.sum_congr rfl (g := fun _ => ψ c) (by
-    intro x hx; rw [(Finset.mem_filter.1 hx).2]), Finset.sum_const, nsmul_eq_mul]
-  congr 2
-  induction c using QuotientAddGroup.induction_on with
-  | H g =>
-    rw [← Fintype.card_coe, ← Nat.card_eq_fintype_card]
-    refine Nat.card_congr ((Equiv.subtypeEquiv (Equiv.addLeft (-g)) (q := fun x => x ∈ H) ?_))
-    intro x
-    rw [Finset.mem_filter, Equiv.coe_addLeft, ← QuotientAddGroup.eq]
-    simp [eq_comm]
-
-lemma norm_eq {f : Fn H} (h : Inv f) : norm H f = cst (Nat.card H * S f) := by
+lemma coords {f : Fn H} (h : f ∈ V H) : spread H (fun c => f c 0) = f := by
   funext c x
-  change ∑ y, f c y = Nat.card H * ∑ c, f c 0
-  rw [← sum_quot (fun q => f q 0)]
-  induction c using QuotientAddGroup.induction_on with
-  | H g =>
-    rw [← Equiv.sum_comp (Equiv.subLeft g)]
-    refine Finset.sum_congr rfl fun y _ => ?_
-    rw [inv_eq h]
-    simp
+  symm
+  simpa [spread] using h x (c - (x : ZMod n ⧸ H)) 0
 
-lemma step {ψ : ZMod n ⧸ H → ℤ} (h : ∀ c, ψ (c + 1) = ψ c) (c : ZMod n ⧸ H) : ψ c = ψ 0 := by
-  induction c using QuotientAddGroup.induction_on with
-  | H g =>
-    have key : ∀ m : ℕ, ψ (((m : ZMod n)) : ZMod n ⧸ H) = ψ 0 := by
-      intro m
+lemma const_mem (z : ℤ) : diag H z ∈ V H := fun _ _ _ => rfl
+
+lemma constant {f : Fn H} (h : f ∈ V H) (hx : ∀ c x, f c x = f c 0) :
+    f ∈ C H := by
+  refine ⟨f 0 0, ?_⟩
+  funext c x
+  obtain ⟨g, rfl⟩ := QuotientAddGroup.mk_surjective c
+  change f 0 0 = f _ x
+  rw [hx _ x, ← hx (g : ZMod n ⧸ H) g]
+  simpa using (h g 0 0).symm
+
+def total : V H →+ ℤ :=
+  AddMonoidHom.mk' (fun f => ∑ c, f.val c 0) fun f g => by
+    simp [Finset.sum_add_distrib]
+
+lemma norm_total (f : V H) :
+    OMA.S_mo_187308.norm H f.val = diag H (Nat.card H * total H f) := by
+  funext c x
+  change (∑ y, f.val c y) = Nat.card H * ∑ q, f.val q 0
+  calc
+    _ = ∑ p : (ZMod n ⧸ H) × H, f.val (c - p.1) 0 := by
+      refine Fintype.sum_equiv AddSubgroup.addGroupEquivQuotientProdAddSubgroup _ _ ?_
+      intro y
+      exact (congrFun (congrFun (coords H f.property) c) y).symm
+    _ = _ := by
+      rw [Fintype.sum_prod_type]
+      simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, ← Finset.mul_sum,
+        Nat.card_eq_fintype_card]
+      exact congrArg ((Fintype.card H : ℤ) * ·) ((Equiv.subLeft c).sum_comp (fun q => f.val q 0))
+
+
+lemma ker_co : V H ⊓ (coshift H).ker = C H := by
+  apply le_antisymm
+  · rintro f ⟨hf, he⟩
+    change coshift H f = 0 at he
+    apply constant H hf
+    intro c x
+    have step (y : ZMod n) : f c y = f c (y + 1) :=
+      sub_eq_zero.mp (congrFun (congrFun he c) y)
+    have aux (m : ℕ) : f c (m : ZMod n) = f c 0 := by
       induction m with
       | zero => simp
-      | succ m ih =>
-        rw [← ih, ← h (((m : ZMod n)) : ZMod n ⧸ H)]
-        congr 1
-        push_cast
-        rfl
-    simpa using key g.val
+      | succ m ih => rw [Nat.cast_succ, ← step, ih]
+    simpa using aux x.val
+  · rintro _ ⟨z, rfl⟩
+    refine ⟨const_mem H z, AddMonoidHom.mem_ker.mpr ?_⟩
+    funext c x
+    exact sub_self z
 
-lemma shift_zero {f : Fn H} (h : Inv f) (h0 : shift H f = 0 ∨ coshift H f = 0) :
-    ∃ a, f = cst a := by
-  refine ⟨f 0 0, ?_⟩
-  have key : ∀ c, f (c + 1) 0 = f c 0 := by
-    intro c
-    rcases h0 with h0 | h0
-    · have e := congrFun (congrFun h0 c) 0
-      change f c 0 - f c (0 - 1) = 0 at e
-      rw [inv_eq h c (0 - 1)] at e
-      have e2 : c - ((0 - 1 : ZMod n) : ZMod n ⧸ H) = c + 1 := by
-        rw [QuotientAddGroup.mk_sub]; simp [one_eq]
-      rw [e2] at e
-      linarith
-    · have e := congrFun (congrFun h0 (c + 1)) 0
-      change f (c + 1) 0 - f (c + 1) (0 + 1) = 0 at e
-      rw [inv_eq h (c + 1) (0 + 1)] at e
-      have e2 : c + 1 - ((0 + 1 : ZMod n) : ZMod n ⧸ H) = c := by
-        rw [zero_add, one_eq]; abel
-      rw [e2] at e
-      linarith
+lemma ker_sh : V H ⊓ (shift H).ker = C H := by
+  rw [← ker_co]
+  congr 1
+  ext f
+  simp only [AddMonoidHom.mem_ker]
+  constructor
+  · intro e
+    funext c x
+    change f c x - f c (x + 1) = 0
+    have h : f c (x+1) - f c (x+1-1) = 0 := congrFun (congrFun e c) (x+1)
+    simpa [sub_eq_zero] using (sub_eq_zero.mp h).symm
+  · intro e
+    funext c x
+    change f c x - f c (x - 1) = 0
+    have h : f c (x-1) - f c (x-1+1) = 0 := congrFun (congrFun e c) (x-1)
+    simpa [sub_eq_zero] using (sub_eq_zero.mp h).symm
+
+lemma map_sh : (V H).map (shift H) = (V H).map (coshift H) := by
+  apply le_antisymm
+  · rintro _ ⟨f, hf, rfl⟩
+    refine ⟨fun c x => -f c (x - 1), ?_, ?_⟩
+    · intro g c x
+      simp only [add_sub_assoc, hf g c (x - 1)]
+    · funext c x
+      change -f c (x-1) - -f c (x+1-1) = f c x - f c (x-1)
+      simp [sub_eq_add_neg, add_comm]
+  · rintro _ ⟨f, hf, rfl⟩
+    refine ⟨fun c x => -f c (x + 1), ?_, ?_⟩
+    · intro g c x
+      simp only [add_assoc, hf g c (x + 1)]
+    · funext c x
+      change -f c (x+1) - -f c (x-1+1) = f c x - f c (x+1)
+      simp [sub_eq_add_neg, add_comm]
+
+
+lemma ch_zero (k : ℕ) : Ch H k 0 = C H := by
+  apply le_antisymm
+  · intro f hf
+    apply constant H hf.1
+    intro c x
+    simpa using hf.2.1 c 0 x (by simp [isotropy])
+  · rintro _ ⟨z, rfl⟩
+    exact ⟨const_mem H z, fun _ _ _ _ => rfl, by omega⟩
+
+lemma ch_pos {k j : ℕ} (hj : 0 < j) (hk : j ≤ 2*k) : Ch H k j = V H := by
+  obtain _ | j := j
+  · omega
+  apply le_antisymm (fun _ hf => hf.1)
+  intro f hf
+  refine ⟨hf, ?_, fun h => (hk.not_gt h).elim⟩
+  intro c x y hy
+  simp [isotropy] at hy
+  simp [hy]
+
+lemma ch_out {k j : ℕ} (h : 2*k < j) : Ch H k j = ⊥ :=
+  eq_bot_iff.mpr fun _ hf => AddSubgroup.mem_bot.mpr (hf.2.2 h)
+
+def spike (q : ZMod n ⧸ H) (z : ℤ) := spread H (Pi.single q z)
+
+lemma step (q : ZMod n ⧸ H) (z : ℤ) :
+    coshift H (spike H q z) = spike H q z - spike H (q + ((1 : ZMod n) : ZMod n ⧸ H)) z := by
   funext c x
-  rw [inv_eq h]
-  exact step (ψ := fun c => f c 0) key _
+  change spike H q z c x - spike H q z c (x + 1) = _ - spike H _ z c x
+  simp only [spike, spread, Pi.single_apply, QuotientAddGroup.mk_add, ← sub_sub,
+    sub_eq_iff_eq_add]
 
-/-- A function of mass zero on `G/H` is a difference. -/
-lemma sum_zero (ψ : ZMod n ⧸ H → ℤ) (h : ∑ c, ψ c = 0) :
-    ∃ χ : ZMod n ⧸ H → ℤ, ∀ c, ψ c = χ c - χ (c - 1) := by
-  classical
-  let D : (ZMod n ⧸ H → ℤ) →+ (ZMod n ⧸ H → ℤ) :=
-    AddMonoidHom.mk' (fun χ c => χ c - χ (c - 1)) fun a b => by
-      funext c; simp only [Pi.add_apply]; ring
-  have single : ∀ a : ZMod n ⧸ H, (Pi.single a 1 - Pi.single 0 1 : ZMod n ⧸ H → ℤ) ∈ D.range := by
-    intro a
-    induction a using QuotientAddGroup.induction_on with
-    | H g =>
-      have key : ∀ m : ℕ, (Pi.single (((m : ZMod n)) : ZMod n ⧸ H) 1 - Pi.single 0 1 :
-          ZMod n ⧸ H → ℤ) ∈ D.range := by
-        intro m
-        induction m with
-        | zero => simp
-        | succ m ih =>
-          have e : (Pi.single (((m + 1 : ℕ) : ZMod n) : ZMod n ⧸ H) 1 - Pi.single 0 1 :
-              ZMod n ⧸ H → ℤ) = (Pi.single (((m : ZMod n)) : ZMod n ⧸ H) 1 - Pi.single 0 1) -
-              D (Pi.single (((m : ZMod n)) : ZMod n ⧸ H) 1) := by
-            have e3 : (((m + 1 : ℕ) : ZMod n) : ZMod n ⧸ H) = ((m : ZMod n) : ZMod n ⧸ H) + 1 := by
-              push_cast; rfl
-            funext c
-            change _ = _ - (_ - Pi.single (M := fun _ => ℤ) _ _ (c - 1))
-            simp only [Pi.sub_apply, e3, Pi.single_apply, sub_eq_iff_eq_add]
-            ring
-          rw [e]
-          exact sub_mem ih ⟨_, rfl⟩
-      simpa using key g.val
-  have : ψ ∈ D.range := by
-    have e : ψ = ∑ a, ψ a • (Pi.single a 1 - Pi.single 0 1 : ZMod n ⧸ H → ℤ) := by
-      funext c
-      simp only [Finset.sum_apply, Pi.smul_apply, Pi.sub_apply, smul_eq_mul, mul_sub,
-        Finset.sum_sub_distrib, ← Finset.sum_mul, h, zero_mul, sub_zero]
-      simp [Pi.single_apply]
-    rw [e]
-    exact sum_mem fun a _ => zsmul_mem (single a) _
-  obtain ⟨χ, hχ⟩ := this
-  exact ⟨χ, fun c => (congrFun hχ c).symm⟩
+-- Each point mass is congruent to the one at zero, integrally.
+lemma transport (q : ZMod n ⧸ H) (z : ℤ) :
+    spike H q z - spike H 0 z ∈ (V H).map (coshift H) := by
+  obtain ⟨g, rfl⟩ := QuotientAddGroup.mk_surjective q
+  have aux (m : ℕ) :
+      spike H ((m : ZMod n) : ZMod n ⧸ H) z - spike H 0 z ∈ (V H).map (coshift H) := by
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      rw [Nat.cast_succ, QuotientAddGroup.mk_add]
+      have h := ((V H).map (coshift H)).sub_mem ih
+        (show coshift H (spike H ((m : ZMod n) : ZMod n ⧸ H) z) ∈ (V H).map (coshift H) from
+          ⟨_, spread_mem H _, rfl⟩)
+      rw [step, sub_sub_sub_cancel_left] at h
+      exact h
+  simpa using aux g.val
 
-lemma S_shift {f : Fn H} (h : Inv f) : S (shift H f) = 0 := by
-  change ∑ c, (f c 0 - f c (0 - 1)) = 0
-  rw [Finset.sum_sub_distrib, sub_eq_zero]
-  rw [← Equiv.sum_comp (Equiv.addRight (1 : ZMod n ⧸ H))]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [inv_eq h c (0 - 1), QuotientAddGroup.mk_sub]
-  simp [one_eq]
+lemma of_total_zero (f : V H) (h : total H f = 0) :
+    f.val ∈ (V H).map (coshift H) := by
+  have eq : (∑ q, (spike H q (f.val q 0) - spike H 0 (f.val q 0))) = f.val := by
+    funext c x
+    change (∑ q, f.val q 0) = 0 at h
+    simp only [Finset.sum_apply, Pi.sub_apply, Finset.sum_sub_distrib,
+      spike, spread, Pi.single_apply]
+    have hh : f.val (c - (x : ZMod n ⧸ H)) 0 = f.val c x :=
+      congrFun (congrFun (coords H f.property) c) x
+    by_cases he : c - (x : ZMod n ⧸ H) = 0 <;> simp [he, h] at hh ⊢ <;> exact hh
+  rw [← eq]
+  exact AddSubgroup.sum_mem _ fun q _ => transport H q _
 
-lemma S_coshift {f : Fn H} (h : Inv f) : S (coshift H f) = 0 := by
-  change ∑ c, (f c 0 - f c (0 + 1)) = 0
-  rw [Finset.sum_sub_distrib, sub_eq_zero]
-  rw [← Equiv.sum_comp (Equiv.subRight (1 : ZMod n ⧸ H))]
-  refine Finset.sum_congr rfl fun c _ => ?_
-  rw [inv_eq h c (0 + 1), zero_add, one_eq]
-  simp
+lemma norm_zero_iff (f : V H) :
+    OMA.S_mo_187308.norm H f.val = 0 ↔ total H f = 0 := by
+  rw [norm_total]
+  constructor
+  · intro h
+    have e : (Nat.card H : ℤ) * total H f = 0 := congrFun (congrFun h 0) 0
+    exact (mul_eq_zero.mp e).resolve_left (by exact_mod_cast (Nat.card_pos (α := H)).ne')
+  · intro h
+    simp [h]
 
-lemma inv_shift {f : Fn H} (h : Inv f) : Inv (shift H f) := by
-  intro g c x
-  change f _ (g + x) - f _ (g + x - 1) = f c x - f c (x - 1)
-  rw [h, add_sub_assoc, h]
-
-lemma inv_coshift {f : Fn H} (h : Inv f) : Inv (coshift H f) := by
-  intro g c x
-  change f _ (g + x) - f _ (g + x + 1) = f c x - f c (x + 1)
-  rw [h, add_assoc, h]
-
-lemma ex_shift {f : Fn H} (h : Inv f) (h0 : S f = 0) : ∃ f', Inv f' ∧ shift H f' = f := by
-  obtain ⟨χ, hχ⟩ := sum_zero (fun c => f c 0) h0
-  refine ⟨ext0 (fun c => - χ (c - 1)), inv_ext0 _, ?_⟩
-  funext c x
-  change (- χ (c - x - 1)) - (- χ (c - ((x - 1 : ZMod n) : ZMod n ⧸ H) - 1)) = f c x
-  rw [inv_eq h, hχ, QuotientAddGroup.mk_sub, one_eq]
-  have : c - ((x : ZMod n ⧸ H) - 1) - 1 = c - x := by abel
-  rw [this]; ring
-
-lemma ex_coshift {f : Fn H} (h : Inv f) (h0 : S f = 0) : ∃ f', Inv f' ∧ coshift H f' = f := by
-  obtain ⟨χ, hχ⟩ := sum_zero (fun c => f c 0) h0
-  refine ⟨ext0 χ, inv_ext0 _, ?_⟩
-  funext c x
-  change χ (c - x) - χ (c - ((x + 1 : ZMod n) : ZMod n ⧸ H)) = f c x
-  rw [inv_eq h, hχ, QuotientAddGroup.mk_add, one_eq, sub_add_eq_sub_sub]
-
-lemma S_surj (t : ℤ) : ∃ f : Fn H, Inv f ∧ S f = t := by
-  classical
-  refine ⟨ext0 (Pi.single 0 t), inv_ext0 _, ?_⟩
-  rw [S_apply]
-  simp [ext0]
-
-lemma card_pos : (Nat.card H : ℤ) ≠ 0 := by
-  have : 0 < Nat.card H := Nat.card_pos
-  exact_mod_cast this.ne'
-
-lemma S_of_norm {f : Fn H} (h : Inv f) (h0 : norm H f = 0) : S f = 0 := by
-  rw [norm_eq h] at h0
-  have := congrFun (congrFun h0 0) 0
-  exact (mul_eq_zero.1 this).resolve_left card_pos
-
-lemma norm_of_S {f : Fn H} (h : Inv f) (h0 : S f = 0) : norm H f = 0 := by
-  rw [norm_eq h, h0, mul_zero]; rfl
-
-lemma shift_cst (a : ℤ) : shift H (cst a) = 0 := by funext c x; exact sub_self a
-lemma coshift_cst (a : ℤ) : coshift H (cst a) = 0 := by funext c x; exact sub_self a
-
-lemma up_zero : up H 0 = AddMonoidHom.id _ := rfl
-lemma up_odd {j : ℕ} (h : Odd j) : up H j = coshift H := by
-  rw [up, if_neg (by rintro rfl; simp at h), if_pos h]
-lemma up_even {j : ℕ} (h : Even j) (h0 : j ≠ 0) : up H j = norm H := by
-  rw [up, if_neg h0, if_neg (by simpa using h)]
-lemma down_odd {j : ℕ} (h : Odd j) : down H j = shift H := by
-  rw [down, if_neg (by rintro rfl; simp at h), if_pos h]
-lemma down_even {j : ℕ} (h : Even j) : down H j = norm H := by
-  rw [down]; split_ifs with h1 h2
-  · rfl
-  · exact absurd h (by simpa using h2)
-  · rfl
-
-/-- Evaluation at the base point, modulo the order of `H`. -/
-noncomputable def ev : Fn H →+ ZMod (Nat.card H) := AddMonoidHom.mk' (fun f => ((f 0 0 : ℤ) : ZMod _)) fun a b => by
-  simp
-
-lemma ev_cst (a : ℤ) : ev (cst a : Fn H) = a := rfl
-
-/-- Constants modulo norms. -/
-lemma cst_mod (Z B : AddSubgroup (Fn H)) (hZ : ∀ f, f ∈ Z ↔ ∃ a, f = cst a)
-    (hB : ∀ f, f ∈ B ↔ ∃ g, Inv g ∧ norm H g = f) :
-    Nonempty (Z ⧸ B.addSubgroupOf Z ≃+ ZMod (Nat.card H)) := by
-  refine quotEquiv Z B ev ?_ ?_
-  · intro t
-    obtain ⟨a, rfl⟩ := ZMod.intCast_surjective t
-    exact ⟨cst a, (hZ _).2 ⟨a, rfl⟩, rfl⟩
-  · intro z hz
-    obtain ⟨a, rfl⟩ := (hZ z).1 hz
-    rw [ev_cst, ZMod.intCast_zmod_eq_zero_iff_dvd, hB]
+lemma map_co : (V H).map (coshift H) = V H ⊓ (OMA.S_mo_187308.norm H).ker := by
+  apply le_antisymm
+  · rintro _ ⟨f, hf, rfl⟩
     constructor
-    · rintro ⟨b, rfl⟩
-      obtain ⟨g, hg, hS⟩ := S_surj (H := H) b
-      exact ⟨g, hg, by rw [norm_eq hg, hS]⟩
-    · rintro ⟨g, hg, h⟩
-      rw [norm_eq hg] at h
-      exact ⟨S g, (congrFun (congrFun h 0) 0).symm⟩
+    · intro g c x
+      change f _ _ - f _ _ = f c x - f c (x+1)
+      rw [add_assoc, hf g c x, hf g c (x+1)]
+    · apply AddMonoidHom.mem_ker.mpr
+      funext c x
+      change (∑ y, (f c y - f c (y + 1))) = 0
+      rw [Finset.sum_sub_distrib]
+      exact sub_eq_zero.mpr (Equiv.sum_comp (Equiv.addRight (1 : ZMod n)) (f c)).symm
+  · rintro f ⟨hf, he⟩
+    exact of_total_zero H ⟨f, hf⟩ ((norm_zero_iff H ⟨f, hf⟩).mp he)
 
-lemma mem_coboundaries {k j : ℕ} (h : j < 2 * k) (f : Fn H) :
-    f ∈ coboundaries H k (j + 1) ↔ ∃ g ∈ Ch H k j, up H j g = f := by
-  simp [coboundaries, h]
+lemma onto : Function.Surjective (total H) := by
+  intro z
+  refine ⟨⟨spike H 0 z, spread_mem H _⟩, ?_⟩
+  change (∑ q, spike H 0 z q 0) = z
+  simp [spike, spread, Pi.single_apply]
 
-lemma mem_cocycles {k j : ℕ} (h : j < 2 * k) (f : Fn H) :
-    f ∈ cocycles H k j ↔ f ∈ Ch H k j ∧ up H j f = 0 := by
-  simp [cocycles, h, AddSubgroup.mem_inf]
+abbrev N := (V H).map (OMA.S_mo_187308.norm H)
 
-lemma mem_cycles {k j : ℕ} (f : Fn H) :
-    f ∈ cycles H k (j + 1) ↔ f ∈ Ch H k (j + 1) ∧ down H j f = 0 := by
-  simp [cycles, AddSubgroup.mem_inf]
+lemma mem_N (f : Fn H) : f ∈ N H ↔ ∃ z : ℤ, diag H (Nat.card H * z) = f := by
+  constructor
+  · rintro ⟨g, hg, rfl⟩
+    exact ⟨_, (norm_total H ⟨g, hg⟩).symm⟩
+  · rintro ⟨z, rfl⟩
+    obtain ⟨g, rfl⟩ := onto H z
+    exact ⟨g, g.property, norm_total H g⟩
 
-lemma mem_boundaries {k j : ℕ} (f : Fn H) :
-    f ∈ boundaries H k j ↔ ∃ g ∈ Ch H k (j + 1), down H j g = f := by
-  simp [boundaries]
+lemma N_le : N H ≤ C H := by
+  intro f hf
+  obtain ⟨z, rfl⟩ := (mem_N H f).mp hf
+  exact ⟨_, rfl⟩
 
-theorem coh (k : ℕ) (hk : 1 ≤ k) (j : ℕ) : coboundaries H k j ≤ cocycles H k j ∧
-    ((j = 2 * k → Nonempty (Coh H k j ≃+ ℤ)) ∧
-      (Odd j → 3 ≤ j → j < 2 * k → Nonempty (Coh H k j ≃+ ZMod (Nat.card H))) ∧
-      (j ≠ 2 * k → ¬ (Odd j ∧ 3 ≤ j ∧ j < 2 * k) → Subsingleton (Coh H k j))) := by
-  rcases j with _ | i
-  · refine ⟨bot_le, fun h => by omega, fun _ h => by omega, fun _ _ => quotTriv _ _ ?_⟩
-    intro f hf
-    rw [mem_cocycles (by omega)] at hf
-    exact hf.2
-  rcases lt_or_ge (2 * k) (i + 1) with hi | hi
-  · have hz : cocycles H k (i + 1) ≤ ⊥ := by
-      intro f hf
-      rw [cocycles, if_neg (by omega)] at hf
-      exact (mem_high hi f).1 hf
-    refine ⟨?_, fun h => by omega, fun _ _ h => by omega, fun _ _ => quotTriv _ _ (hz.trans bot_le)⟩
-    rw [coboundaries, if_neg (by omega)]
-    exact bot_le
-  have hB := mem_coboundaries (H := H) (k := k) (j := i) (by omega)
-  -- top dimension
-  rcases hi.eq_or_lt with ht | hi
-  · have hodd : Odd i := by
-      rcases Nat.even_or_odd i with h | h
-      · obtain ⟨r, hr⟩ := h; omega
-      · exact h
-    have hi1 : 1 ≤ i := hodd.pos
-    have hZ : ∀ f, f ∈ cocycles H k (i + 1) ↔ Inv f := by
-      intro f
-      rw [cocycles, if_neg (by omega), mem_mid (by omega) (by omega)]
-    refine ⟨?_, fun _ => ?_, fun _ _ h => by omega, fun h => by omega⟩
-    · intro f hf
-      obtain ⟨g, hg, rfl⟩ := (hB f).1 hf
-      rw [mem_mid (by omega) (by omega)] at hg
-      rw [hZ, up_odd hodd]
-      exact inv_coshift hg
-    · refine quotEquiv _ _ S ?_ ?_
-      · intro t
-        obtain ⟨f, hf, h⟩ := S_surj (H := H) t
-        exact ⟨f, (hZ f).2 hf, h⟩
-      · intro z hz
-        rw [hZ] at hz
-        rw [hB, up_odd hodd]
-        constructor
-        · intro h
-          obtain ⟨g, hg, h⟩ := ex_coshift hz h
-          exact ⟨g, (mem_mid (by omega) (by omega) g).2 hg, h⟩
-        · rintro ⟨g, hg, rfl⟩
-          exact S_coshift ((mem_mid (by omega) (by omega) g).1 hg)
-  have hZ := mem_cocycles (H := H) hi
-  rcases Nat.even_or_odd i with he | ho
-  · -- odd dimension
-    have ho : Odd (i + 1) := he.add_one
-    have hZ' : ∀ f, f ∈ cocycles H k (i + 1) ↔ ∃ a, f = cst a := by
-      intro f
-      rw [hZ, up_odd ho, mem_mid (by omega) (by omega)]
-      constructor
-      · rintro ⟨h1, h2⟩; exact shift_zero h1 (Or.inr h2)
-      · rintro ⟨a, rfl⟩; exact ⟨inv_cst a, coshift_cst a⟩
-    rcases Nat.eq_zero_or_pos i with rfl | hpos
-    · have hB' : ∀ f, f ∈ coboundaries H k (0 + 1) ↔ ∃ a, f = cst a := by
-        intro f
-        rw [hB, up_zero]
-        constructor
-        · rintro ⟨g, hg, rfl⟩; exact (mem_zero g).1 hg
-        · intro h; exact ⟨f, (mem_zero f).2 h, rfl⟩
-      exact ⟨fun f hf => (hZ' f).2 ((hB' f).1 hf), fun h => by omega, fun _ h => by omega,
-        fun _ _ => quotTriv _ _ fun f hf => (hB' f).2 ((hZ' f).1 hf)⟩
-    · have hB' : ∀ f, f ∈ coboundaries H k (i + 1) ↔ ∃ g, Inv g ∧ norm H g = f := by
-        intro f
-        rw [hB, up_even he (by omega)]
-        exact exists_congr fun g => and_congr_left fun _ => mem_mid (by omega) (by omega) g
-      refine ⟨?_, fun h => by omega, fun _ _ _ => cst_mod _ _ hZ' hB', ?_⟩
-      · intro f hf
-        obtain ⟨g, hg, rfl⟩ := (hB' f).1 hf
-        exact (hZ' _).2 ⟨_, norm_eq hg⟩
-      · intro _ h
-        obtain ⟨r, hr⟩ := he
-        exact absurd ⟨ho, by omega, hi⟩ h
-  · -- even dimension
-    have he : Even (i + 1) := ho.add_one
-    have hi1 : 1 ≤ i := ho.pos
-    have hZ' : ∀ f, f ∈ cocycles H k (i + 1) ↔ Inv f ∧ norm H f = 0 := by
-      intro f
-      rw [hZ, up_even he (by omega), mem_mid (by omega) (by omega)]
-    have hB' : ∀ f, f ∈ coboundaries H k (i + 1) ↔ ∃ g, Inv g ∧ coshift H g = f := by
-      intro f
-      rw [hB, up_odd ho]
-      exact exists_congr fun g => and_congr_left fun _ => mem_mid (by omega) (by omega) g
-    refine ⟨?_, fun h => by omega, fun h => absurd he (by simpa using h),
-      fun _ _ => quotTriv _ _ ?_⟩
-    · intro f hf
-      obtain ⟨g, hg, rfl⟩ := (hB' f).1 hf
-      exact (hZ' _).2 ⟨inv_coshift hg, norm_of_S (inv_coshift hg) (S_coshift hg)⟩
-    · intro f hf
-      obtain ⟨h1, h2⟩ := (hZ' f).1 hf
-      exact (hB' f).2 (ex_coshift h1 (S_of_norm h1 h2))
+abbrev K := V H ⊓ (OMA.S_mo_187308.norm H).ker
 
-theorem hom (k : ℕ) (hk : 1 ≤ k) (j : ℕ) : boundaries H k j ≤ cycles H k j ∧
-    ((j = 2 * k → Nonempty (Hom H k j ≃+ ℤ)) ∧
-      (Even j → j < 2 * k → Nonempty (Hom H k j ≃+ ZMod (Nat.card H))) ∧
-      (j ≠ 2 * k → ¬ (Even j ∧ j < 2 * k) → Subsingleton (Hom H k j))) := by
-  -- cycles
-  have hcyc : ∀ j ≤ 2 * k, Even j → j < 2 * k → ∀ f, f ∈ cycles H k j ↔ ∃ a, f = cst a := by
-    intro j hj he hlt f
-    rcases j with _ | i
-    · exact mem_zero f
-    · have ho : Odd i := by
-        rcases Nat.even_or_odd i with h | h
-        · exact absurd he (by simpa using h.add_one)
-        · exact h
-      rw [mem_cycles, down_odd ho, mem_mid (by omega) hj]
-      constructor
-      · rintro ⟨h1, h2⟩; exact shift_zero h1 (Or.inl h2)
-      · rintro ⟨a, rfl⟩; exact ⟨inv_cst a, shift_cst a⟩
-  rcases lt_or_ge (2 * k) j with hj | hj
-  · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
-    refine ⟨?_, fun h => by omega, fun _ h => by omega, fun _ _ => quotTriv _ _ ?_⟩
-    · intro f hf
-      obtain ⟨g, hg, rfl⟩ := (mem_boundaries f).1 hf
-      rw [(mem_high (by omega) g).1 hg, map_zero]
-      exact zero_mem _
-    · intro f hf
-      rw [(mem_high hj f).1 ((mem_cycles f).1 hf).1]
-      exact zero_mem _
-  rcases hj.eq_or_lt with ht | hlt
-  · -- top dimension
-    obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
-    have ho : Odd i := by
-      rcases Nat.even_or_odd i with h | h
-      · obtain ⟨r, hr⟩ := h; omega
-      · exact h
-    have hB : ∀ f, f ∈ boundaries H k (i + 1) ↔ f = 0 := by
-      intro f
-      rw [mem_boundaries]
-      constructor
-      · rintro ⟨g, hg, rfl⟩
-        rw [(mem_high (by omega) g).1 hg, map_zero]
-      · rintro rfl; exact ⟨0, zero_mem _, map_zero _⟩
-    have hZ : ∀ f, f ∈ cycles H k (i + 1) ↔ ∃ a, f = cst a := by
-      intro f
-      rw [mem_cycles, down_odd ho, mem_mid (by omega) hj]
-      constructor
-      · rintro ⟨h1, h2⟩; exact shift_zero h1 (Or.inl h2)
-      · rintro ⟨a, rfl⟩; exact ⟨inv_cst a, shift_cst a⟩
-    refine ⟨?_, fun _ => ?_, fun _ h => by omega, fun h => by omega⟩
-    · intro f hf
-      rw [(hB f).1 hf]; exact zero_mem _
-    · refine quotEquiv _ _ (AddMonoidHom.mk' (fun f : Fn H => f 0 0) fun _ _ => rfl) ?_ ?_
-      · intro t; exact ⟨cst t, (hZ _).2 ⟨t, rfl⟩, rfl⟩
-      · intro z hz
-        obtain ⟨a, rfl⟩ := (hZ z).1 hz
-        rw [hB]
-        constructor
-        · intro h
-          have h : a = 0 := h
-          rw [h]; rfl
-        · intro h; exact congrFun (congrFun h 0) 0
-  rcases Nat.even_or_odd j with he | ho
-  · have hZ := hcyc j hj he hlt
-    have hB : ∀ f, f ∈ boundaries H k j ↔ ∃ g, Inv g ∧ norm H g = f := by
-      intro f
-      rw [mem_boundaries, down_even he]
-      exact exists_congr fun g => and_congr_left fun _ => mem_mid (by omega) (by omega) g
-    refine ⟨?_, fun h => by omega, fun _ _ => cst_mod _ _ hZ hB, fun _ h => absurd ⟨he, hlt⟩ h⟩
-    intro f hf
-    obtain ⟨g, hg, rfl⟩ := (hB f).1 hf
-    exact (hZ _).2 ⟨_, norm_eq hg⟩
-  · obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by have := ho.pos; omega⟩
-    have he : Even i := by
-      rcases Nat.even_or_odd i with h | h
-      · exact h
-      · exact absurd ho (by simpa using h.add_one)
-    have hZ : ∀ f, f ∈ cycles H k (i + 1) ↔ Inv f ∧ norm H f = 0 := by
-      intro f
-      rw [mem_cycles, down_even he, mem_mid (by omega) hj]
-    have hB : ∀ f, f ∈ boundaries H k (i + 1) ↔ ∃ g, Inv g ∧ shift H g = f := by
-      intro f
-      rw [mem_boundaries, down_odd ho]
-      exact exists_congr fun g => and_congr_left fun _ => mem_mid (by omega) (by omega) g
-    refine ⟨?_, fun h => by omega, fun h => absurd ho (by simpa using h),
-      fun _ _ => quotTriv _ _ ?_⟩
-    · intro f hf
-      obtain ⟨g, hg, rfl⟩ := (hB f).1 hf
-      exact (hZ _).2 ⟨inv_shift hg, norm_of_S (inv_shift hg) (S_shift hg)⟩
-    · intro f hf
-      obtain ⟨h1, h2⟩ := (hZ f).1 hf
-      exact (hB f).2 (ex_shift h1 (S_of_norm h1 h2))
+abbrev factor {A : Type} [AddCommGroup A] (S T : AddSubgroup A) :=
+  S ⧸ T.addSubgroupOf S
 
-end W187308
+lemma trivial_factor {A : Type} [AddCommGroup A] (S : AddSubgroup A) :
+    Subsingleton (factor S S) :=
+  QuotientAddGroup.subsingleton_iff.mpr S.addSubgroupOf_self
+
+lemma free_top : Nonempty (factor (V H) (K H) ≃+ ℤ) := by
+  have h : (K H).addSubgroupOf (V H) = (total H).ker := by
+    apply AddSubgroup.ext
+    intro f
+    rw [AddSubgroup.mem_addSubgroupOf, AddSubgroup.mem_inf, and_iff_right f.property,
+      AddMonoidHom.mem_ker, AddMonoidHom.mem_ker, norm_zero_iff]
+  unfold factor
+  rw [h]
+  exact ⟨QuotientAddGroup.quotientKerEquivOfSurjective _ (onto H)⟩
+
+def value : C H →+ ℤ :=
+  AddMonoidHom.mk' (fun f => f.val 0 0) fun _ _ => rfl
+
+lemma reconstruct (f : C H) : diag H (value H f) = f.val := by
+  rcases f with ⟨_, z, rfl⟩
+  rfl
+
+lemma value_onto : Function.Surjective (value H) :=
+  fun z => ⟨⟨diag H z, z, rfl⟩, rfl⟩
+
+lemma const_factor : Nonempty (factor (C H) (N H) ≃+ ZMod (Nat.card H)) := by
+  let p := (Int.castAddHom (ZMod (Nat.card H))).comp (value H)
+  have hp : Function.Surjective p := ZMod.intCast_surjective.comp (value_onto H)
+  have h : (N H).addSubgroupOf (C H) = p.ker := by
+    apply AddSubgroup.ext
+    intro f
+    rw [AddSubgroup.mem_addSubgroupOf, mem_N, AddMonoidHom.mem_ker]
+    change _ ↔ (value H f : ZMod (Nat.card H)) = 0
+    rw [ZMod.intCast_zmod_eq_zero_iff_dvd]
+    constructor
+    · rintro ⟨z, hz⟩
+      exact ⟨z, congrFun (congrFun hz.symm 0) 0⟩
+    · rintro ⟨z, hz⟩
+      exact ⟨z, by rw [← hz, reconstruct]⟩
+  unfold factor
+  rw [h]
+  exact ⟨QuotientAddGroup.quotientKerEquivOfSurjective p hp⟩
+
+lemma free_const : Nonempty (factor (C H) ⊥ ≃+ ℤ) := by
+  have h : (⊥ : AddSubgroup (Fn H)).addSubgroupOf (C H) = (value H).ker := by
+    apply AddSubgroup.ext
+    intro f
+    rw [AddSubgroup.mem_addSubgroupOf, AddSubgroup.mem_bot, AddMonoidHom.mem_ker]
+    constructor
+    · intro e
+      exact congrFun (congrFun e 0) 0
+    · intro e
+      rw [← reconstruct H f, e, map_zero]
+  unfold factor
+  rw [h]
+  exact ⟨QuotientAddGroup.quotientKerEquivOfSurjective _ (value_onto H)⟩
+
+-- Package the inclusion and quotient so the degree calculation can rewrite
+-- the two subgroups together.
+def result (A B : AddSubgroup (Fn H)) (t u : Prop) : Prop :=
+  B ≤ A ∧ (t → Nonempty (factor A B ≃+ ℤ)) ∧
+    (u → Nonempty (factor A B ≃+ ZMod (Nat.card H))) ∧
+    (¬t → ¬u → Subsingleton (factor A B))
+
+lemma exact_case (A : AddSubgroup (Fn H)) {t u : Prop} (ht : ¬t) (hu : ¬u) :
+    result H A A t u :=
+  ⟨le_rfl, fun h => (ht h).elim, fun h => (hu h).elim, fun _ _ => trivial_factor A⟩
+
+lemma torsion_case {t u : Prop} (ht : ¬t) (hu : u) : result H (C H) (N H) t u :=
+  ⟨N_le H, fun h => (ht h).elim, fun _ => const_factor H, fun _ h => (h hu).elim⟩
+
+lemma top_case (A B : AddSubgroup (Fn H)) (hle : B ≤ A) (e : Nonempty (factor A B ≃+ ℤ))
+    {t u : Prop} (ht : t) (hu : ¬u) : result H A B t u :=
+  ⟨hle, fun _ => e, fun h => (hu h).elim, fun h _ => (h ht).elim⟩
+
+set_option maxHeartbeats 1800000 in
+lemma compute (k : ℕ) (hk : 1 ≤ k) (j : ℕ) :
+    result H (cocycles H k j) (coboundaries H k j) (j = 2*k)
+      (Odd j ∧ 3 ≤ j ∧ j < 2*k) ∧
+    result H (cycles H k j) (boundaries H k j) (j = 2*k) (Even j ∧ j < 2*k) := by
+  simp only [Nat.even_iff, Nat.odd_iff]
+  cases j with
+  | zero =>
+    have a : 0 < 2*k := by omega
+    have b := ch_pos H (j := 1) (by decide) (k := k) (by omega)
+    rw [cocycles, if_pos a, coboundaries, cycles, boundaries, up, down, if_pos rfl, if_pos rfl,
+      AddMonoidHom.ker_id, inf_bot_eq, ch_zero, b]
+    exact ⟨exact_case H _ (by omega) (by omega), torsion_case H (by omega) (by omega)⟩
+  | succ i =>
+    by_cases ho : 2*k < i+1
+    · have a : ¬ i < 2*k := by omega
+      have b : ¬ i+1 < 2*k := by omega
+      have c : 2*k < i+1+1 := by omega
+      rw [cocycles, if_neg b, coboundaries, if_neg a, cycles, boundaries,
+        ch_out H ho, ch_out H c, AddSubgroup.map_bot, bot_inf_eq]
+      exact ⟨exact_case H _ (by omega) (by omega), exact_case H _ (by omega) (by omega)⟩
+    have hi : i < 2*k := by omega
+    have hj := ch_pos H (k := k) (j := i+1) (by omega) (by omega)
+    rw [cocycles, coboundaries, if_pos hi, cycles, boundaries, hj]
+    by_cases ht : i+1 = 2*k
+    · have a : ¬ i+1 < 2*k := by omega
+      have b : i ≠ 0 := by omega
+      have c : Odd i := by rw [Nat.odd_iff]; omega
+      have d := ch_pos H (k := k) (j := i) (by omega) (by omega)
+      have e : 2*k < i+1+1 := by omega
+      rw [if_neg a, ch_out H e, AddSubgroup.map_bot, d, up, down, if_neg b, if_neg b,
+        if_pos c, if_pos c, map_co, ker_sh]
+      exact ⟨top_case H _ _ inf_le_left (free_top H) ht (by omega),
+        top_case H _ _ bot_le (free_const H) ht (by omega)⟩
+    have lt : i+1 < 2*k := by omega
+    have hn := ch_pos H (k := k) (j := i+1+1) (by omega) (by omega)
+    rw [if_pos lt, hn, up, up, down, down, if_neg (Nat.succ_ne_zero i), if_neg (Nat.succ_ne_zero i)]
+    simp only [Nat.odd_iff]
+    by_cases hz : i = 0
+    · subst i
+      have h : (0+1)%2 = 1 := by decide
+      rw [ch_zero, if_pos h, if_pos h, if_pos rfl, if_pos rfl,
+        AddSubgroup.map_id, ker_co, map_sh, map_co]
+      exact ⟨exact_case H _ ht (by omega), exact_case H _ ht (by omega)⟩
+    have hp := ch_pos H (k := k) (j := i) (by omega) (by omega)
+    rw [if_neg hz, if_neg hz, hp]
+    by_cases h : i%2 = 1
+    · have hh : ¬ (i+1)%2 = 1 := by omega
+      rw [if_pos h, if_pos h, if_neg hh, if_neg hh, map_co, ker_sh]
+      exact ⟨exact_case H _ ht (by omega), torsion_case H ht (by omega)⟩
+    · have hh : (i+1)%2 = 1 := by omega
+      rw [if_neg h, if_neg h, if_pos hh, if_pos hh, ker_co, map_sh, map_co]
+      exact ⟨torsion_case H ht (by omega), exact_case H _ ht (by omega)⟩
+
+
+end
+end OrbitCalc
 
 theorem OMA.solution : type_of% @OMA.S_mo_187308.main := by
-  intro n _ H k hk j
-  exact ⟨⟨(W187308.coh k hk j).1, (W187308.hom k hk j).1⟩, (W187308.coh k hk j).2,
-    (W187308.hom k hk j).2⟩
+  intro n inst H k hk j
+  obtain ⟨⟨h₁, a, b, c⟩, ⟨h₂, d, e, f⟩⟩ := OrbitCalc.compute H k hk j
+  exact ⟨⟨h₁, h₂⟩, ⟨a, fun u v w => b ⟨u, v, w⟩, c⟩, ⟨d, fun u v => e ⟨u, v⟩, f⟩⟩
+
