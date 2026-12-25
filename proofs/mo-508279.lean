@@ -1,258 +1,264 @@
 import OMAStatements.S_mo_508279
-import Mathlib
 
-namespace Aux508279
-open OMA.S_mo_508279 CategoryTheory Opposite
+-- Problem: mo-508279
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
-lemma partA (D : Type) [SmallCategory D] (F : D ⥤ Cat.{0, 0}) [F.Full] [F.Faithful] :
-      F.IsDense ↔ ∃ (L : (Dᵒᵖ ⥤ Type) ⥤ Cat.{0, 0}) (R : Cat.{0, 0} ⥤ (Dᵒᵖ ⥤ Type)) (_ : L ⊣ R),
+open CategoryTheory Opposite OMA.S_mo_508279
+open CategoryTheory.Presheaf
+namespace Council
+noncomputable section
+
+-- A left adjoint extending F preserves colimits, so it is the same Kan
+-- extension as the canonical one. Compare their right adjoints.
+theorem localization (D : Type) [SmallCategory D] (F : D ⥤ Cat.{0, 0}) [F.Full] [F.Faithful] :
+    F.IsDense ↔ ∃ (L : (Dᵒᵖ ⥤ Type) ⥤ Cat.{0, 0}) (R : Cat.{0, 0} ⥤ (Dᵒᵖ ⥤ Type)) (_ : L ⊣ R),
         R.Full ∧ R.Faithful ∧ Nonempty (yoneda ⋙ L ≅ F) := by
   constructor
-  · intro _
-    let L := (uliftYoneda.{0} (C := D)).leftKanExtension F
-    let α : F ⟶ uliftYoneda.{0} ⋙ L := (uliftYoneda.{0} (C := D)).leftKanExtensionUnit F
-    haveI : IsIso α := inferInstance
-    refine ⟨L, Presheaf.restrictedULiftYoneda.{0} F, Presheaf.uliftYonedaAdjunction.{0} L α, inferInstance, inferInstance, ⟨?_⟩⟩
-    exact Functor.isoWhiskerRight (NatIso.ofComponents (fun X => NatIso.ofComponents (fun Y => Equiv.ulift.symm.toIso))) L ≪≫ (asIso α).symm
-  · rintro ⟨L, R, adj, hR, hR', ⟨e⟩⟩
-    have iso : R ≅ Presheaf.restrictedULiftYoneda.{0} F := by
-      refine NatIso.ofComponents (fun X => NatIso.ofComponents (fun d =>
-        Equiv.toIso (yonedaEquiv.symm.trans ((adj.homEquiv _ _).symm.trans (((e.app d.unop).homFromEquiv).trans Equiv.ulift.symm)))) ?_) ?_
-      · intro d d' f
-        ext x
-        apply ULift.down_injective
-        change e.inv.app d'.unop ≫ (adj.homEquiv _ _).symm (yonedaEquiv.symm ((R.obj X).map f x)) =
-          F.map f.unop ≫ e.inv.app d.unop ≫ (adj.homEquiv _ _).symm (yonedaEquiv.symm x)
-        have h1 : yonedaEquiv.symm ((R.obj X).map f x) = yoneda.map f.unop ≫ yonedaEquiv.symm x := yonedaEquiv_symm_map f x
-        have h2 := e.inv.naturality f.unop
-        rw [h1, Adjunction.homEquiv_naturality_left_symm, ← Category.assoc, ← Category.assoc, h2]
-        rfl
-      · intro X Y f
-        ext d x
-        apply ULift.down_injective
-        change e.inv.app d.unop ≫ (adj.homEquiv _ _).symm (yonedaEquiv.symm ((R.map f).app d x)) =
-          (e.inv.app d.unop ≫ (adj.homEquiv _ _).symm (yonedaEquiv.symm x)) ≫ f
-        have h1 : yonedaEquiv.symm ((R.map f).app d x) = yonedaEquiv.symm x ≫ R.map f := by
-          apply yonedaEquiv.injective
-          rw [yonedaEquiv_comp]
-          simp
-        rw [h1, Adjunction.homEquiv_naturality_right_symm, Category.assoc]
-    have : (Presheaf.restrictedULiftYoneda.{0} F).Full := Functor.Full.of_iso iso
-    have : (Presheaf.restrictedULiftYoneda.{0} F).Faithful := Functor.Faithful.of_iso iso
-    exact Functor.IsDense.of_fullyFaithful_restrictedULiftYoneda (Functor.FullyFaithful.ofFullyFaithful _)
-end Aux508279
+  · intro h
+    let L := uliftYoneda.{0}.leftKanExtension F
+    exact ⟨L, restrictedULiftYoneda.{0} F,
+      uliftYonedaAdjunction.{0} L (uliftYoneda.leftKanExtensionUnit F),
+      inferInstance, inferInstance,
+      ⟨Functor.isoWhiskerRight uliftYonedaIsoYoneda.{0,0}.symm L ≪≫
+        isExtensionAlongULiftYoneda.{0} F⟩⟩
+  · rintro ⟨L, R, adj, hf, hi, ⟨e⟩⟩
+    let i := e.symm ≪≫ Functor.isoWhiskerRight uliftYonedaIsoYoneda.{0,0}.symm L
+    letI := adj.leftAdjoint_preservesColimits.{0,0}
+    letI := isLeftKanExtension_of_preservesColimits.{0} L i
+    exact Functor.IsDense.of_fullyFaithful_restrictedULiftYoneda
+      ((Functor.FullyFaithful.ofFullyFaithful R).ofIso
+        (adj.rightAdjointUniq (uliftYonedaAdjunction.{0} L i.hom)))
 
-namespace Aux508279
-open OMA.S_mo_508279 CategoryTheory Opposite CategoryTheory.Nerve
+lemma fin_ext {n : ℕ} {F G : Fin n ⥤ Fin n} (h : ∀ i, F.obj i = G.obj i) : F = G :=
+  CategoryTheory.Functor.ext h (by intros; apply Subsingleton.elim)
 
-/-- retract of [n], n ≤ 2 -/
-def retr (n : ℕ) (hn : n ≤ 2) : Retract (ord n) (ord 2) where
-  i := (Monotone.functor (f := fun x : Fin (n + 1) => (⟨x.1, by omega⟩ : Fin 3)) (fun _ _ h => h)).toCatHom
-  r := (Monotone.functor (f := fun x : Fin 3 => (⟨min x.1 n, by omega⟩ : Fin (n + 1)))
-    (fun a b h => by simp only [Fin.mk_le_mk]; exact min_le_min_right n h)).toCatHom
+def truncRetract (n : ℕ) (h : n ≤ 2) : Retract (ord n) (ord 2) where
+  i := (Fin.castLEOrderEmb (Nat.succ_le_succ h)).monotone.functor.toCatHom
+  r := (show Monotone (fun i : Fin 3 => Fin.clamp i.val n) from by
+    intro i j hij
+    exact min_le_min_right n (show i.val ≤ j.val from hij)).functor.toCatHom
   retract := by
     apply Cat.Hom.ext
-    refine CategoryTheory.Functor.ext (fun x => ?_) (fun _ _ _ => rfl)
-    apply Fin.ext
-    change min x.1 n = x.1
-    have := x.2
-    change x.1 < n + 1 at this
-    omega
+    refine fin_ext (fun i => ?_)
+    exact Fin.ext (min_eq_left (Nat.le_of_lt_succ i.isLt))
 
-variable {P : ObjectProperty Cat.{0, 0}} {C : Cat.{0, 0}} (hC : P C) (ρ : ∀ n, n ≤ 2 → Retract (ord n) C)
+def squareRetract : Retract (ord 2) square where
+  i := (show Fin 3 ⥤ Fin 2 × Fin 2 from {
+    obj i := (Fin.clamp i.val 1, Fin.clamp (i.val - 1) 1)
+    map {i j} f := by
+      have h : i.val ≤ j.val := leOfHom f
+      exact (homOfLE (min_le_min_right 1 h), homOfLE (min_le_min_right 1 (Nat.sub_le_sub_right h 1)))
+    map_id _ := by apply Prod.ext <;> apply Subsingleton.elim
+    map_comp _ _ := by apply Prod.ext <;> apply Subsingleton.elim }).toCatHom
+  r := (show Fin 2 × Fin 2 ⥤ Fin 3 from {
+    obj p := Fin.clamp (p.1.val + p.2.val) 2
+    map {p q} f := by
+      have h : p.1.val ≤ q.1.val := leOfHom f.1
+      have k : p.2.val ≤ q.2.val := leOfHom f.2
+      exact homOfLE (min_le_min_right 2 (Nat.add_le_add h k)) }).toCatHom
+  retract := by
+    apply Cat.Hom.ext
+    refine fin_ext ?_
+    change ∀ i : Fin 3, Fin.clamp ((Fin.clamp i.val 1).val + (Fin.clamp (i.val - 1) 1).val) 2 = i
+    decide
 
-/-- a map as an element of the nerve -/
-def up {X d : Cat.{0, 0}} (hd : P d) (h : d ⟶ X) : ((nerveOf P).obj X).obj (op ⟨d, hd⟩) := ULift.up h
+variable {P Q : ObjectProperty Cat.{0,0}} {X Y : Cat.{0,0}}
 
-/-- value of a map of presheaves -/
-def ev {X Y : Cat.{0, 0}} (α : (nerveOf P).obj X ⟶ (nerveOf P).obj Y) {d : Cat.{0, 0}} (hd : P d) (h : d ⟶ X) : d ⟶ Y :=
-  (α.app (op ⟨d, hd⟩) (ULift.up h)).down
+-- Work pointwise with the transformations of the restricted nerve.
+abbrev Trans (P : ObjectProperty Cat.{0,0}) (X Y : Cat.{0,0}) :=
+  (nerveOf P).obj X ⟶ (nerveOf P).obj Y
 
-lemma ev_nat {X Y : Cat.{0, 0}} (α : (nerveOf P).obj X ⟶ (nerveOf P).obj Y) {d e : Cat.{0, 0}} (hd : P d) (he : P e) (g : e ⟶ d) (h : d ⟶ X) :
-    ev α he (g ≫ h) = g ≫ ev α hd h := by
-  let a : (op ⟨d, hd⟩ : P.FullSubcategoryᵒᵖ) ⟶ op ⟨e, he⟩ := (ObjectProperty.homMk g).op
-  have := ConcreteCategory.congr_hom (α.naturality a) (up hd h)
-  exact congrArg ULift.down this
+def act (t : Trans P X Y) {A : Cat.{0,0}} (a : P A) (x : A ⟶ X) : A ⟶ Y :=
+  (t.app (op ⟨A,a⟩) (ULift.up x)).down
 
-include hC ρ in
-lemma faithful_aux {X Y : Cat.{0, 0}} (F G : X ⟶ Y) (h : (nerveOf P).map F = (nerveOf P).map G) (n : ℕ) (hn : n ≤ 2) (k : ord n ⟶ X) :
-    k ≫ F = k ≫ G := by
-  have h1 : ∀ g : C ⟶ X, g ≫ F = g ≫ G := fun g => congrArg ULift.down (ConcreteCategory.congr_hom (NatTrans.congr_app h (op ⟨C, hC⟩)) (up hC g))
-  have h2 := h1 ((ρ n hn).r ≫ k)
-  have h3 := congrArg (fun t => (ρ n hn).i ≫ t) h2
-  simpa using h3
+lemma compat (t : Trans P X Y) {A B : Cat.{0,0}} (a : P A) (b : P B)
+    (u : A ⟶ B) (x : B ⟶ X) :
+    act t a (u ≫ x) = u ≫ act t b x := by
+  let f : (⟨A,a⟩ : P.FullSubcategory) ⟶ ⟨B,b⟩ := ObjectProperty.homMk u
+  exact congrArg ULift.down (t.naturality_apply (CD := fun X => X) f.op (ULift.up x))
 
-lemma ext_nat {X Y : Cat.{0, 0}} (α : (nerveOf P).obj X ⟶ (nerveOf P).obj Y) (m n : ℕ) (hm : m ≤ 2) (hn : n ≤ 2) (p : ord n ⟶ ord m) (k : ord m ⟶ X) :
-    (ρ n hn).i ≫ ev α hC ((ρ n hn).r ≫ p ≫ k) = p ≫ (ρ m hm).i ≫ ev α hC ((ρ m hm).r ≫ k) := by
-  have h1 : (ρ n hn).r ≫ p ≫ k = ((ρ n hn).r ≫ p ≫ (ρ m hm).i) ≫ (ρ m hm).r ≫ k := by
-    simp only [Category.assoc, Retract.retract_assoc]
-  rw [h1, ev_nat α hC hC]
-  simp only [Category.assoc, Retract.retract_assoc]
+lemma trans_ext {t s : Trans P X Y}
+    (h : ∀ (A : Cat.{0,0}) (a : P A) (x : A ⟶ X), act t a x = act s a x) : t = s := by
+  apply NatTrans.ext
+  funext A
+  ext x
+  exact ULift.down_injective (h _ A.unop.property x.down)
 
-/-- extension of a map of presheaves to 2-truncated nerves -/
-def ext₂ {X Y : Cat.{0, 0}} (α : (nerveOf P).obj X ⟶ (nerveOf P).obj Y) : nerveFunctor₂.obj X ⟶ nerveFunctor₂.obj Y where
-  app n := ↾ fun k => ((ρ n.unop.1.len n.unop.2).i ≫ ev α hC ((ρ n.unop.1.len n.unop.2).r ≫ Functor.toCatHom (C := ord n.unop.1.len) k)).toFunctor
-  naturality m n φ := by
-    ext k
-    exact congrArg Cat.Hom.toFunctor (ext_nat hC ρ α m.unop.1.len n.unop.1.len m.unop.2 n.unop.2 (SimplexCategory.toCat.map φ.unop.hom)
-      (Functor.toCatHom (C := ord m.unop.1.len) k))
+lemma detect [P.ι.IsDense] {f g : X ⟶ Y}
+    (h : ∀ (A : Cat.{0,0}) (_ : P A) (x : A ⟶ X), x ≫ f = x ≫ g) : f = g :=
+  (nerveOf P).map_injective (trans_ext h)
 
-include hC ρ in
-lemma dense_of_retr : P.ι.IsDense := by
-  have hf : (nerveOf P).Faithful := ⟨fun {X Y F G} h => by
-    apply nerveFunctor₂.map_injective
-    ext n k
-    exact congrArg Cat.Hom.toFunctor (faithful_aux hC ρ F G h n.unop.1.len n.unop.2 (Functor.toCatHom (C := ord n.unop.1.len) k))⟩
-  have hF : (nerveOf P).Full := ⟨fun {X Y} α => by
-    obtain ⟨F, hF⟩ := nerveFunctor₂.map_surjective (ext₂ hC ρ α)
-    have h1 : ∀ n (hn : n ≤ 2) (k : ord n ⟶ X), k ≫ F = (ρ n hn).i ≫ ev α hC ((ρ n hn).r ≫ k) := by
-      intro n hn k
-      have := ConcreteCategory.congr_hom (NatTrans.congr_app hF (op ⟨SimplexCategory.mk n, hn⟩)) k.toFunctor
-      exact congrArg (Functor.toCatHom (C := ord n)) this
-    refine ⟨F, ?_⟩
-    ext ⟨d, hd⟩ ⟨h⟩
-    apply ULift.down_injective
-    change h ≫ F = ev α hd h
-    apply nerveFunctor₂.map_injective
-    ext n k
-    have h2 : ∀ (n : ℕ) (hn : n ≤ 2) (k : ord n ⟶ d) (h : d ⟶ X), k ≫ h ≫ F = k ≫ ev α hd h := by
-      intro n hn k h
-      rw [← Category.assoc, h1 n hn, ← Category.assoc, ev_nat α hd hC, ← Category.assoc, ← Category.assoc, (ρ n hn).retract, Category.id_comp]
-    exact congrArg Cat.Hom.toFunctor (h2 n.unop.1.len n.unop.2 (Functor.toCatHom (C := ord n.unop.1.len) k) h)⟩
-  exact Functor.IsDense.of_fullyFaithful_restrictedULiftYoneda (Functor.FullyFaithful.ofFullyFaithful (nerveOf P))
+def create (v : ∀ A : Cat.{0,0}, P A → (A ⟶ X) → (A ⟶ Y))
+    (h : ∀ (A B : Cat.{0,0}) (a : P A) (b : P B) (u : A ⟶ B) (x : B ⟶ X),
+      v A a (u ≫ x) = u ≫ v B b x) : Trans P X Y where
+  app A := ↾fun x => ULift.up (v _ A.unop.property x.down)
+  naturality A B f := by
+    ext x
+    exact ULift.down_injective (h _ _ B.unop.property A.unop.property f.unop.hom x.down)
 
-lemma dense_mono (P Q : ObjectProperty Cat.{0, 0}) (hPQ : P ≤ Q) (hP : P.ι.IsDense) : Q.ι.IsDense := by
-  have hf : ∀ {X Y : Cat.{0, 0}} (F G : X ⟶ Y), (∀ c (_ : P c) (g : c ⟶ X), g ≫ F = g ≫ G) → F = G := by
-    intro X Y F G h
-    apply (nerveOf P).map_injective
-    ext ⟨c, hc⟩ ⟨g⟩
-    exact congrArg ULift.up (h c hc g)
-  have h1 : (nerveOf Q).Faithful := ⟨fun {X Y F G} h => hf _ _ fun c hc g =>
-    congrArg ULift.down (ConcreteCategory.congr_hom (NatTrans.congr_app h (op ⟨c, hPQ _ hc⟩)) (up (hPQ _ hc) g))⟩
-  have h2 : (nerveOf Q).Full := ⟨fun {X Y} α => by
-    let β : (nerveOf P).obj X ⟶ (nerveOf P).obj Y :=
-      { app := fun c => ↾ fun h => ULift.up (ev α (hPQ _ c.unop.2) h.down)
-        naturality := fun c c' f => by
-          ext h
-          exact congrArg ULift.up (ev_nat α (hPQ _ c.unop.2) (hPQ _ c'.unop.2) f.unop.hom h.down) }
-    obtain ⟨F, hF⟩ := (nerveOf P).map_surjective β
-    have h3 : ∀ c (hc : P c) (g : c ⟶ X), g ≫ F = ev α (hPQ _ hc) g := fun c hc g =>
-      congrArg ULift.down (ConcreteCategory.congr_hom (NatTrans.congr_app hF (op ⟨c, hc⟩)) (up hc g))
-    have h4 : ∀ (d : Cat.{0, 0}) (hd : Q d) (h : d ⟶ X), h ≫ F = ev α hd h := by
-      intro d hd h
-      apply hf
-      intro c hc g
-      rw [← Category.assoc, h3 c hc, ev_nat α hd (hPQ _ hc)]
-    refine ⟨F, ?_⟩
-    ext ⟨d, hd⟩ ⟨h⟩
-    exact congrArg ULift.up (h4 d hd h)⟩
-  exact Functor.IsDense.of_fullyFaithful_restrictedULiftYoneda (Functor.FullyFaithful.ofFullyFaithful (nerveOf Q))
-end Aux508279
+-- Separation and realization of compatible families give faithfulness and fullness.
+lemma dense_of_tests
+    (sep : ∀ {X Y : Cat.{0,0}} (f g : X ⟶ Y),
+      (∀ (A : Cat.{0,0}) (_ : P A) (x : A ⟶ X), x ≫ f = x ≫ g) → f = g)
+    (lift : ∀ {X Y : Cat.{0,0}} (t : Trans P X Y),
+      ∃ f : X ⟶ Y, ∀ (A : Cat.{0,0}) (a : P A) (x : A ⟶ X), x ≫ f = act t a x) :
+    P.ι.IsDense := by
+  letI : (nerveOf P).Full := ⟨fun t => by
+    obtain ⟨f, h⟩ := lift t
+    exact ⟨f, trans_ext h⟩⟩
+  letI : (nerveOf P).Faithful := ⟨fun {X Y f g} h => sep f g
+    (fun A a x => congrArg (fun t : Trans P X Y => act t a x) h)⟩
+  exact Functor.IsDense.of_fullyFaithful_restrictedULiftYoneda
+    (Functor.FullyFaithful.ofFullyFaithful (nerveOf P))
 
-namespace Aux508279
-open OMA.S_mo_508279 CategoryTheory Opposite
+theorem larger (P Q : ObjectProperty Cat.{0,0}) (pq : P ≤ Q) (hp : P.ι.IsDense) :
+    Q.ι.IsDense := by
+  apply dense_of_tests
+  · exact fun _ _ h => detect (P := P) fun A a => h A (pq _ a)
+  intro X Y t
+  let s : Trans P X Y := create (fun A a => act t (pq A a))
+    (fun _ _ a b => compat t (pq _ a) (pq _ b))
+  obtain ⟨f, hf⟩ := (nerveOf P).map_surjective s
+  refine ⟨f, fun A a x => detect (P := P) fun B b u => ?_⟩
+  rw [← Category.assoc, ← compat t (pq B b) a]
+  exact congrArg (fun v : Trans P X Y => act v b (u ≫ x)) hf
 
-/-- weight of an edge of [2] : the long edge gets 0 although the two short ones get 1 -/
-def wt (a b : Fin 3) : ℕ := if b.1 = a.1 + 1 then 1 else 0
+open Nerve
 
-lemma wt_self (a : Fin 3) : wt a a = 0 := by simp [wt]
+abbrev Simplex := SimplexCategory.Truncated 2
+abbrev probe (A : Simplex) := ord A.obj.len
 
-/-- the graph map from [2] to the monoid, evaluated on a category without chains -/
-def bad {d : Cat.{0, 0}} (hd : NoChain d) (h : d ⟶ ord 2) : d ⟶ natCat :=
-  Functor.toCatHom (C := d) (D := SingleObj (Multiplicative ℕ))
-  { obj := fun _ => SingleObj.star _
-    map := fun {x y} _ => Multiplicative.ofAdd (wt (h.toFunctor.obj x) (h.toFunctor.obj y))
-    map_id := fun x => congrArg Multiplicative.ofAdd (wt_self _)
-    map_comp := fun {x y z} f g => by
-      have : wt (h.toFunctor.obj x) (h.toFunctor.obj z) = wt (h.toFunctor.obj y) (h.toFunctor.obj z) + wt (h.toFunctor.obj x) (h.toFunctor.obj y) := by
-        rcases hd x y z f g with rfl | rfl
-        · exact (by have := wt_self (h.toFunctor.obj x); omega)
-        · exact (by have := wt_self (h.toFunctor.obj y); omega)
-      exact congrArg Multiplicative.ofAdd this }
+lemma edge_ext {f g : X ⟶ Y} (h : ∀ (A : Simplex) (x : probe A ⟶ X), x ≫ f = x ≫ g) :
+    f = g := by
+  apply nerveFunctor₂.{0,0}.map_injective
+  apply NatTrans.ext
+  funext A
+  ext x
+  exact congrArg Cat.Hom.toFunctor (h A.unop (Functor.toCatHom x))
 
-def badNat (P : ObjectProperty Cat.{0, 0}) (hP : ∀ C, P C → NoChain C) : (nerveOf P).obj (ord 2) ⟶ (nerveOf P).obj natCat where
-  app d := ↾ fun h => ULift.up (bad (hP _ d.unop.2) h.down)
-  naturality _ _ _ := rfl
+variable {C : Cat.{0,0}} (c : P C) (r : Retract (ord 2) C)
 
-lemma fin_noChain (n : ℕ) (hn : n ≤ 1) (x y z : Fin (n + 1)) (h1 : x ≤ y) (h2 : y ≤ z) : x = y ∨ y = z := by
-  rw [Fin.le_def] at h1 h2
-  have := z.2
-  rw [Fin.ext_iff, Fin.ext_iff]
+def test (r : Retract (ord 2) C) (A : Simplex) : Retract (probe A) C :=
+  (truncRetract A.obj.len A.property).trans r
+
+-- Extend the family to each truncated simplex using its chosen splitting.
+-- Naturality follows by lifting a map of simplices to an endomorphism of C.
+def onSimplex (t : Trans P X Y) (A : Simplex) (x : probe A ⟶ X) : probe A ⟶ Y :=
+  (test r A).i ≫ act t c ((test r A).r ≫ x)
+
+lemma simple_nat (t : Trans P X Y) (A B : Simplex) (u : probe A ⟶ probe B) (x : probe B ⟶ X) :
+    onSimplex c r t A (u ≫ x) = u ≫ onSimplex c r t B x := by
+  have e := compat t c c ((test r A).r ≫ u ≫ (test r B).i) ((test r B).r ≫ x)
+  simp only [Category.assoc, Retract.retract_assoc] at e
+  simp only [onSimplex, e, Category.assoc, Retract.retract_assoc]
+
+def onNerve (t : Trans P X Y) : nerveFunctor₂.obj X ⟶ nerveFunctor₂.obj Y where
+  app A := ↾fun x => (onSimplex c r t A.unop (Functor.toCatHom x)).toFunctor
+  naturality A B f := by
+    ext x
+    exact congrArg Cat.Hom.toFunctor
+      (simple_nat c r t B.unop A.unop (SimplexCategory.toCat.map f.unop.hom) (Functor.toCatHom x))
+
+theorem contains_retract (P : ObjectProperty Cat.{0,0})
+    (h : ∃ C, P C ∧ Nonempty (Retract (ord 2) C)) : P.ι.IsDense := by
+  obtain ⟨C, c, ⟨r⟩⟩ := h
+  apply dense_of_tests
+  · intro X Y f g e
+    apply edge_ext
+    intro A x
+    simpa using congrArg (fun z => (test r A).i ≫ z) (e C c ((test r A).r ≫ x))
+  intro X Y t
+  -- Fullness reconstructs the functor; edge_ext checks it on every probe.
+  obtain ⟨f, hf⟩ := nerveFunctor₂.map_surjective (onNerve c r t)
+  have agree (A : Simplex) (x : probe A ⟶ X) : x ≫ f = onSimplex c r t A x := by
+    apply Cat.Hom.ext
+    exact ConcreteCategory.congr_hom (CC := fun X => X) (NatTrans.congr_app hf (op A)) x.toFunctor
+  refine ⟨f, fun B b y => edge_ext fun A x => ?_⟩
+  rw [← Category.assoc, agree, onSimplex, ← Category.assoc (test r A).r,
+    compat t c b, Category.assoc (test r A).r, Retract.retract_assoc]
+
+theorem contains_square (P : ObjectProperty Cat.{0,0}) (h : P (ord 2) ∨ P square) :
+    P.ι.IsDense := by
+  apply contains_retract
+  rcases h with h | h
+  · exact ⟨_, h, ⟨Retract.refl _⟩⟩
+  · exact ⟨_, h, ⟨squareRetract⟩⟩
+
+lemma short_chain (n : ℕ) (hn : n ≤ 1) : NoChain (ord n) := by
+  intro x y z f g
+  change Fin (n+1) at x y z
+  have h : x ≤ y := leOfHom f
+  have k : y ≤ z := leOfHom g
+  change (x = y ∨ y = z)
   omega
 
-lemma ord_noChain (n : ℕ) (hn : n ≤ 1) : NoChain (ord n) := fun x y z f g =>
-  fin_noChain n hn x y z (leOfHom (X := Fin (n + 1)) f) (leOfHom (X := Fin (n + 1)) g)
+-- Only the long edge gets weight one. On a NoChain source at least one
+-- step in each composable pair has weight zero and repeats a vertex.
+def weight (i j : Fin 3) : Multiplicative ℕ :=
+  Multiplicative.ofAdd (if i = 0 ∧ j = 2 then 1 else 0)
 
-/-- the walking arrow, picking the edge a ≤ b of [2] -/
-def edge (a b : Fin 3) (hab : a ≤ b) : ord 1 ⟶ ord 2 :=
-  (Monotone.functor (f := fun x : Fin 2 => if x = 0 then a else b) (by
-    intro x y h
-    fin_cases x <;> fin_cases y <;> simp_all)).toCatHom
+lemma weight_self (i : Fin 3) : weight i i = 1 := by
+  fin_cases i <;> rfl
 
-/-- the square retracts to [2] -/
-def sq : Retract (ord 2) square where
-  i := Functor.toCatHom (C := Fin 3) (D := Fin 2 × Fin 2) (Functor.prod' (Monotone.functor (f := (![0, 0, 1] : Fin 3 → Fin 2)) (by decide))
-    (Monotone.functor (f := (![0, 1, 1] : Fin 3 → Fin 2)) (by decide)))
-  r := Functor.toCatHom (C := Fin 2 × Fin 2) (D := Fin 3)
-    { obj := fun p => ⟨p.1.1 + p.2.1, by omega⟩
-      map := fun f => homOfLE (Nat.add_le_add (leOfHom f.1) (leOfHom f.2))
-      map_id := fun _ => rfl
-      map_comp := fun _ _ => rfl }
-  retract := by
-    apply Cat.Hom.ext
-    refine CategoryTheory.Functor.ext (fun x => ?_) (fun _ _ _ => rfl)
-    exact (by decide : ∀ x : Fin 3, (⟨((![0, 0, 1] : Fin 3 → Fin 2) x).1 + ((![0, 1, 1] : Fin 3 → Fin 2) x).1, by omega⟩ : Fin 3) = x) x
+def label {A : Cat.{0,0}} (a : NoChain A) (x : A ⟶ ord 2) : A ⟶ natCat :=
+  let F : A ⥤ Fin 3 := x.toFunctor
+  (show A ⥤ SingleObj (Multiplicative ℕ) from {
+    obj _ := SingleObj.star _
+    map {i j} _ := weight (F.obj i) (F.obj j)
+    map_id i := weight_self _
+    map_comp {i j k} f g := by
+      change weight _ _ = weight _ _ * weight _ _
+      rcases a i j k f g with rfl | rfl
+      · rw [weight_self, mul_one]
+      · rw [weight_self, one_mul] }).toCatHom
 
-end Aux508279
+def obstruction (h : ∀ A, P A → NoChain A) : Trans P (ord 2) natCat :=
+  create (fun A a => label (h A a)) (fun _ _ _ _ _ _ => rfl)
 
-namespace Aux508279
-open OMA.S_mo_508279 CategoryTheory Opposite
+def edge (i j : Fin 3) (h : i ≤ j) : ord 1 ⟶ ord 2 :=
+  (ComposableArrows.mk₁ (homOfLE h)).toCatHom
 
-/-- weight of the arrow a ⟶ b of [2] under a map to the monoid -/
-def wf (F : ord 2 ⟶ natCat) (a b : Fin 3) (h : a ≤ b) : ℕ :=
-  Multiplicative.toAdd (F.toFunctor.map (X := (a : Fin 3)) (Y := (b : Fin 3)) (homOfLE (X := Fin 3) h))
+lemma impossible (f : ord 2 ⟶ natCat)
+    (hf : ∀ x : ord 1 ⟶ ord 2, x ≫ f = label (short_chain 1 le_rfl) x) : False := by
+  let F : Fin 3 ⥤ SingleObj (Multiplicative ℕ) := f.toFunctor
+  have e (i j : Fin 3) (h : i ≤ j) :
+      F.map (homOfLE h) = weight i j := by
+    exact congrArg (fun k : ord 1 ⟶ natCat =>
+      ((show Fin 2 ⥤ SingleObj (Multiplicative ℕ) from k.toFunctor).map (homOfLE (show (0 : Fin 2) ≤ 1 by decide)) : Multiplicative ℕ))
+        (hf (edge i j h))
+  have he := F.map_comp (homOfLE (show (0 : Fin 3) ≤ 1 by decide))
+    (homOfLE (show (1 : Fin 3) ≤ 2 by decide))
+  rw [homOfLE_comp, e, e, e] at he
+  exact (by decide : weight 0 2 ≠ weight 1 2 * weight 0 1) he
 
-lemma wf_add (F : ord 2 ⟶ natCat) : wf F 0 2 (by decide) = wf F 0 1 (by decide) + wf F 1 2 (by decide) := by
-  have h := F.toFunctor.map_comp (X := (0 : Fin 3)) (Y := (1 : Fin 3)) (Z := (2 : Fin 3)) (homOfLE (X := Fin 3) (by decide)) (homOfLE (X := Fin 3) (by decide))
-  have h2 := congrArg (Multiplicative.toAdd (α := ℕ)) h
-  exact h2.trans (Nat.add_comm _ _)
+theorem no_chain (P : ObjectProperty Cat.{0,0}) (h : ∀ A, P A → NoChain A) :
+    (P (ord 1) → ¬ Function.Surjective (fun f : ord 2 ⟶ natCat => (nerveOf P).map f)) ∧
+      ¬ P.ι.IsDense := by
+  constructor
+  · intro p surj
+    obtain ⟨f, hf⟩ := surj (obstruction h)
+    exact impossible f fun x =>
+      congrArg (fun t : Trans P (ord 2) natCat => act t p x) hf
+  · intro dense
+    obtain ⟨f, hf⟩ := (nerveOf P).map_surjective (obstruction h)
+    apply impossible f
+    intro x
+    -- Even without the interval as a probe, density would detect equality
+    -- of functors out of it after precomposition by all probes.
+    apply detect (P := P)
+    intro A a u
+    rw [← Category.assoc]
+    exact congrArg (fun t : Trans P (ord 2) natCat => act t a (u ≫ x)) hf
 
-lemma edge_val (P : ObjectProperty Cat.{0, 0}) (hP : ∀ C, P C → NoChain C) (h1 : P (ord 1)) (F : ord 2 ⟶ natCat)
-    (hF : (nerveOf P).map F = badNat P hP) (a b : Fin 3) (hab : a ≤ b) : wf F a b hab = wt a b := by
-  have := ConcreteCategory.congr_hom (NatTrans.congr_app hF (op ⟨ord 1, h1⟩)) (show ((nerveOf P).obj (ord 2)).obj (op ⟨ord 1, h1⟩) from ULift.up (edge a b hab))
-  have h2 : edge a b hab ≫ F = bad (hP _ h1) (edge a b hab) := congrArg ULift.down this
-  have h3 := congrArg (fun G : ord 1 ⟶ natCat => Multiplicative.toAdd (α := ℕ) (G.toFunctor.map (X := (0 : Fin 2)) (Y := (1 : Fin 2)) (homOfLE (X := Fin 2) (by decide)))) h2
-  exact h3
+end
+end Council
 
-lemma not_surj (P : ObjectProperty Cat.{0, 0}) (hP : ∀ C, P C → NoChain C) (h1 : P (ord 1)) :
-    ¬ Function.Surjective (fun f : ord 2 ⟶ natCat => (nerveOf P).map f) := by
-  intro hs
-  obtain ⟨F, hF⟩ := hs (badNat P hP)
-  have h := wf_add F
-  rw [edge_val P hP h1 F hF, edge_val P hP h1 F hF, edge_val P hP h1 F hF] at h
-  exact absurd h (by decide)
+open Council
 
-lemma not_dense (P : ObjectProperty Cat.{0, 0}) (hP : ∀ C, P C → NoChain C) : ¬ P.ι.IsDense := by
-  intro hd
-  let Q : ObjectProperty Cat.{0, 0} := fun C => P C ∨ C = ord 1
-  have hQ : Q.ι.IsDense := dense_mono P Q (fun C hC => Or.inl hC) hd
-  refine not_surj Q ?_ (Or.inr rfl) (fun α => (nerveOf Q).map_surjective α)
-  rintro C (hC | rfl)
-  · exact hP C hC
-  · exact ord_noChain 1 le_rfl
-
-lemma dense_of_two (P : ObjectProperty Cat.{0, 0}) (h : ∃ C, P C ∧ Nonempty (Retract (ord 2) C)) : P.ι.IsDense := by
-  obtain ⟨C, hC, ⟨ρ⟩⟩ := h
-  exact dense_of_retr hC (fun n hn => (retr n hn).trans ρ)
-end Aux508279
-
-open OMA.S_mo_508279 Aux508279 CategoryTheory in
 theorem OMA.solution : type_of% @OMA.S_mo_508279.main := by
-  refine ⟨fun D _ F _ _ => partA D F, fun P => dense_of_two P, fun P h => ?_, dense_mono, fun P hP => ⟨not_surj P hP, not_dense P hP⟩, ?_⟩
-  · rcases h with h | h
-    · exact dense_of_two P ⟨_, h, ⟨Retract.refl _⟩⟩
-    · exact dense_of_two P ⟨_, h, ⟨sq⟩⟩
-  · apply not_dense
-    rintro C (rfl | rfl)
-    · exact ord_noChain 0 (by decide)
-    · exact ord_noChain 1 le_rfl
+  refine ⟨localization, contains_retract, contains_square, larger, no_chain, ?_⟩
+  apply (no_chain _ ?_).2
+  rintro C (rfl | rfl)
+  · exact short_chain 0 (by decide)
+  · exact short_chain 1 le_rfl
+
