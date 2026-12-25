@@ -1,35 +1,26 @@
 import OMAStatements.S_mo_368375
-import Mathlib
+
+-- Problem: mo-368375
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
 theorem OMA.solution : type_of% @OMA.S_mo_368375.main := by
   refine ⟨?_, ?_, ?_⟩
   · intro G Q _ _ N _ ρ
     constructor
-    · rintro ⟨ψ, hinj, hcomp⟩
-      ext g
-      rw [MonoidHom.mem_ker, ← hcomp, MonoidHom.comp_apply,
-        show (1 : Q) = ψ 1 by rw [map_one], hinj.eq_iff, QuotientGroup.mk'_apply,
-        QuotientGroup.eq_one_iff]
-    · intro hker
-      let ψ : (G ⧸ N) →* Q := QuotientGroup.lift N ρ (hker.symm.le)
-      refine ⟨ψ, ?_, by ext g; rfl⟩
-      rw [injective_iff_map_eq_one]
-      intro q hq
-      obtain ⟨g, hg⟩ := QuotientGroup.mk'_surjective N q
-      rw [← hg] at hq ⊢
-      change ρ g = 1 at hq
-      exact (QuotientGroup.eq_one_iff g).mpr (hker ▸ hq)
-  · intro G Q₁ Q₂ _ _ _ ρ₁ ρ₂ hker
+    · rintro ⟨ψ, hinj, rfl⟩
+      rw [MonoidHom.ker_comp_of_injective _ _ hinj, QuotientGroup.ker_mk']
+    · intro h
+      subst N
+      exact ⟨QuotientGroup.kerLift ρ, QuotientGroup.kerLift_injective ρ, rfl⟩
+  · intro G Q₁ Q₂ _ _ _ ρ₁ ρ₂ h
     exact ⟨(QuotientGroup.quotientKerEquivRange ρ₁).symm.trans
-      ((QuotientGroup.quotientMulEquivOfEq hker).trans
+      ((QuotientGroup.quotientMulEquivOfEq h).trans
         (QuotientGroup.quotientKerEquivRange ρ₂))⟩
-  · intro m h hh
-    have hm : m ∈ Finset.range (2 * m + 1) := Finset.mem_range.mpr (by omega)
-    constructor
-    · rw [Finset.sum_eq_single m]
-      · intro i _ hi; simp [hh i hi]
-      · intro h'; exact absurd hm h'
-    · rw [Finset.sum_eq_single m]
-      · simp
-      · intro i _ hi; simp [hh i hi]
-      · intro h'; exact absurd hm h'
+  · intro m h hs
+    have single (w : ℕ → ℤ) :
+        (∑ i ∈ Finset.range (2 * m + 1), w i * (h i : ℤ)) = w m * (h m : ℤ) := by
+      apply Finset.sum_eq_single_of_mem m (Finset.mem_range.mpr (by omega))
+      intro i _ hi
+      simp [hs i hi]
+    exact ⟨single (fun i => i), by simpa using single (fun i => (i : ℤ) - m)⟩
+
