@@ -1,624 +1,494 @@
 import OMAStatements.S_mo_425206
-import Mathlib
 
-open OMA.S_mo_425206
+-- Problem: mo-425206
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
-namespace Aux425206
-open MvPowerSeries
-section low
-variable {R : Type} [CommRing R] {T : Type}
+open MvPowerSeries Finsupp OMA.S_mo_425206
 
-/-- no terms of degree < k -/
-def Lo (k : ℕ) (f : MvPowerSeries T R) : Prop := ∀ e : T →₀ ℕ, e.degree < k → coeff e f = 0
+namespace Projector
 
-theorem Lo.mono {k l : ℕ} (h : k ≤ l) {f : MvPowerSeries T R} (hf : Lo l f) : Lo k f := fun e he => hf e (by omega)
-theorem Lo.add {k : ℕ} {f g : MvPowerSeries T R} (hf : Lo k f) (hg : Lo k g) : Lo k (f + g) := fun e he => by rw [map_add, hf e he, hg e he, add_zero]
-theorem Lo.neg {k : ℕ} {f : MvPowerSeries T R} (hf : Lo k f) : Lo k (-f) := fun e he => by rw [map_neg, hf e he, neg_zero]
-theorem Lo.sub {k : ℕ} {f g : MvPowerSeries T R} (hf : Lo k f) (hg : Lo k g) : Lo k (f - g) := fun e he => by rw [map_sub, hf e he, hg e he, sub_zero]
-theorem Lo.zero {k : ℕ} : Lo k (0 : MvPowerSeries T R) := fun e _ => by rw [map_zero]
-theorem Lo.z {f : MvPowerSeries T R} : Lo 0 f := fun e he => by omega
-theorem Lo.mul {k l : ℕ} {f g : MvPowerSeries T R} (hf : Lo k f) (hg : Lo l g) : Lo (k + l) (f * g) := by
+noncomputable section
+
+variable {R : Type} [CommRing R] {S T U : Type} {n : ℕ}
+
+variable {a b : S → MvPowerSeries T R}
+
+def Z (a : S → MvPowerSeries T R) := ∀ j, constantCoeff (a j) = 0
+
+lemma Z.hs [Finite S] (ha : Z a) : HasSubst a :=
+  hasSubst_of_constantCoeff_zero ha
+
+lemma Z.cc [Finite S] (ha : Z a) (f : MvPowerSeries S R) :
+    constantCoeff (subst a f) = constantCoeff f := by
+  have h := constantCoeff_subst_eq_zero ha.hs ha
+    (f := f - C (constantCoeff f)) (by simp)
+  simpa [subst_sub ha.hs, sub_eq_zero] using h
+
+lemma below {d : T →₀ ℕ} {j : T} (hd : d < single j 1) : d = 0 := by
+  by_contra h
+  obtain ⟨k,hk⟩ : ∃ k, d k ≠ 0 := by
+    by_contra! h'
+    exact h (Finsupp.ext h')
+  have l : single k 1 ≤ d := single_le_iff.mpr (Nat.one_le_iff_ne_zero.mpr hk)
+  have e : k = j := by
+    by_contra ne
+    simpa [single_eq_of_ne ne] using single_le_iff.mp (l.trans hd.le)
+  exact hd.not_ge (e ▸ l)
+
+lemma linMulX [DecidableEq S] (f : MvPowerSeries S R) (j k : S) :
+    coeff (single k 1) (f * X j) = if k = j then constantCoeff f else 0 := by
+  unfold X
+  rw [coeff_mul_monomial]
+  by_cases h : k = j
+  · simp [h, coeff_zero_eq_constantCoeff_apply]
+  · simp [single_le_iff, single_eq_of_ne (Ne.symm h), h]
+
+open scoped MvPowerSeries.WithPiTopology in
+open MvPowerSeries.WithPiTopology in
+-- At a first difference, substitution acts by the linear part.
+lemma jet [Fintype S] (ha : Z a) (hb : Z b) (d : T →₀ ℕ)
+    (h : ∀ m < d, ∀ j, coeff m (a j) = coeff m (b j)) (f : MvPowerSeries S R) :
+    coeff d (subst a f) - coeff d (subst b f) =
+      ∑ j, coeff (single j 1) f * (coeff d (a j) - coeff d (b j)) := by
   classical
-  intro e he
-  rw [coeff_mul]
-  refine Finset.sum_eq_zero fun p hp => ?_
-  rw [Finset.HasAntidiagonal.mem_antidiagonal] at hp
-  have : p.1.degree + p.2.degree = e.degree := by rw [← hp, map_add]
-  rcases lt_or_ge p.1.degree k with h | h
-  · rw [hf _ h, zero_mul]
-  · rw [hg _ (by omega), mul_zero]
-theorem Lo.one {f : MvPowerSeries T R} : Lo 1 f ↔ constantCoeff f = 0 := by
-  rw [← coeff_zero_eq_constantCoeff_apply]
-  constructor
-  · intro h; exact h 0 (by simp)
-  · intro h e he
-    have : e = 0 := by rw [← Finsupp.degree_eq_zero_iff]; omega
-    rw [this, h]
-
-variable {S : Type} [Finite S]
-
-theorem hs {a : S → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) : HasSubst a := hasSubst_of_constantCoeff_zero ha
-
-theorem pdiff {k : ℕ} {a a' : S → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (ha' : ∀ i, constantCoeff (a' i) = 0)
-    (h : ∀ i, Lo (k + 1) (a i - a' i)) (d : S →₀ ℕ) :
-    Lo d.degree (d.prod fun s e => a s ^ e) ∧ Lo d.degree (d.prod fun s e => a' s ^ e) ∧
-      Lo (k + d.degree) ((d.prod fun s e => a s ^ e) - d.prod fun s e => a' s ^ e) := by
-  classical
-  induction d using Finsupp.induction_linear with
-  | zero => simp only [Finsupp.prod_zero_index, sub_self]; exact ⟨by simpa using Lo.z, by simpa using Lo.z, Lo.zero⟩
-  | add d d' h1 h2 =>
-    obtain ⟨p1, p2, p3⟩ := h1
-    obtain ⟨q1, q2, q3⟩ := h2
-    rw [Finsupp.prod_add_index' (by simp) (by intros; rw [pow_add]), Finsupp.prod_add_index' (by simp) (by intros; rw [pow_add]), map_add]
-    refine ⟨p1.mul q1, p2.mul q2, ?_⟩
-    have := ((p3.mul q1).mono (by omega : k + (d.degree + d'.degree) ≤ _)).add ((p2.mul q3).mono (by omega : k + (d.degree + d'.degree) ≤ _))
-    convert this using 1
-    ring
-  | single i m =>
-    simp only [Finsupp.degree_single, Finsupp.prod_single_index, pow_zero]
-    have b1 := Lo.one.2 (ha i)
-    have b2 := Lo.one.2 (ha' i)
-    induction m with
-    | zero => simp only [pow_zero, sub_self]; exact ⟨Lo.z, Lo.z, Lo.zero⟩
-    | succ m ih =>
-      obtain ⟨p1, p2, p3⟩ := ih
-      refine ⟨by rw [pow_succ]; exact p1.mul b1, by rw [pow_succ]; exact p2.mul b2, ?_⟩
-      have := ((p3.mul b1).mono (by omega : k + (m + 1) ≤ _)).add ((p2.mul (h i)).mono (by omega : k + (m + 1) ≤ _))
-      convert this using 1
+  letI : UniformSpace R := ⊥
+  induction d using (Finsupp.lt_wf T).induction generalizing f with
+  | h d ih =>
+    refine denseRange_toMvPowerSeries.induction_on f ?_ ?_
+    · exact isClosed_eq (((continuous_coeff R d).comp (continuous_subst ha.hs)).sub
+        ((continuous_coeff R d).comp (continuous_subst hb.hs)))
+        (continuous_finsetSum _ fun j _ => (continuous_coeff R (single j 1)).mul continuous_const)
+    intro p
+    induction p using MvPolynomial.induction_on with
+    | C r => simp [coeff_C_of_ne_zero]
+    | add p q hp hq =>
+      simp only [MvPolynomial.coe_add, subst_add ha.hs, subst_add hb.hs, map_add, add_mul,
+        Finset.sum_add_distrib, ← hp, ← hq]
       ring
+    | mul_X p j _ =>
+      simp only [MvPolynomial.coe_mul, MvPolynomial.coe_X, subst_mul ha.hs, subst_mul hb.hs,
+        subst_X ha.hs, subst_X hb.hs, linMulX, ite_mul, zero_mul, Finset.sum_ite_eq',
+        Finset.mem_univ, if_true]
+      rw [coeff_mul, coeff_mul, ← Finset.sum_sub_distrib]
+      rw [Finset.sum_eq_single (0,d)]
+      · simp [coeff_zero_eq_constantCoeff_apply, ha.cc, hb.cc, mul_sub]
+      · rintro ⟨u,v⟩ huv ne
+        have he : u + v = d := Finset.HasAntidiagonal.mem_antidiagonal.mp huv
+        have hu : u ≠ 0 := by rintro rfl; simp [← he] at ne
+        dsimp
+        by_cases hv : v = 0
+        · simp [hv, coeff_zero_eq_constantCoeff_apply, ha j, hb j]
+        have lu : u < d := he ▸ lt_add_of_pos_right u (pos_of_ne_zero hv)
+        have lv : v < d := he ▸ lt_add_of_pos_left v (pos_of_ne_zero hu)
+        have eq := ih u lu (fun m hm => h m (hm.trans lu)) (p : MvPowerSeries S R)
+        simp [h u lu, sub_eq_zero] at eq
+        rw [eq, h v lv, sub_self]
+      · simp [Finset.HasAntidiagonal.mem_antidiagonal]
 
-theorem taylor0 {k : ℕ} {a a' : S → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (ha' : ∀ i, constantCoeff (a' i) = 0)
-    (h : ∀ i, Lo (k + 1) (a i - a' i)) (f : MvPowerSeries S R) (hf : Lo 2 f) : Lo (k + 2) (subst a f - subst a' f) := by
-  intro e he
-  rw [map_sub, coeff_subst (hs ha), coeff_subst (hs ha'), ← finsum_sub_distrib (coeff_subst_finite (hs ha) f e) (coeff_subst_finite (hs ha') f e)]
-  refine finsum_eq_zero_of_forall_eq_zero fun d => ?_
-  rw [← smul_sub, ← map_sub]
-  rcases lt_or_ge d.degree 2 with h2 | h2
-  · rw [hf d h2, zero_smul]
-  · rw [(pdiff ha ha' h d).2.2 e (by omega), smul_zero]
+lemma chain [Fintype S] (ha : Z a) (f : MvPowerSeries S R) (j : T) :
+    coeff (single j 1) (subst a f) =
+      ∑ k, coeff (single k 1) f * coeff (single j 1) (a k) := by
+  have h := jet ha (b := 0) (by intro k; simp) (single j 1)
+    (by intro d hd k; rw [below hd, coeff_zero_eq_constantCoeff_apply, ha k]; simp) f
+  simpa [subst_zero_eq_C_constantCoeff, coeff_C_of_ne_zero, coeff_map] using h
 
-variable [Fintype S]
-theorem deg1 (e : S →₀ ℕ) (he : e.degree = 1) : ∃ i, e = Finsupp.single i 1 := by
+-- Arrows are tuples vanishing at the origin. Composition is substitution.
+structure Arr (R : Type) [CommRing R] (S T : Type) where
+  v : T → MvPowerSeries S R
+  z : Z v
+
+namespace Arr
+
+variable {V : Type}
+
+lemma ext {f g : Arr R S T} (h : ∀ j, f.v j = g.v j) : f = g := by
+  cases f; cases g; congr; exact funext h
+
+lemma oneExt {f g : Arr R S Unit} (h : f.v () = g.v ()) : f = g :=
+  ext fun _ => h
+
+def comp [Finite T] (f : Arr R T U) (g : Arr R S T) : Arr R S U :=
+  ⟨fun j => subst g.v (f.v j), fun j => (g.z.cc _).trans (f.z j)⟩
+
+def vars (k : T → S) : Arr R S T := ⟨fun j => X (k j), fun _ => constantCoeff_X _⟩
+def ident : Arr R S S := vars id
+
+instance : Zero (Arr R S T) := ⟨⟨fun _ => 0, fun _ => map_zero _⟩⟩
+
+lemma ca [Finite T] [Finite U] (f : Arr R U V) (g : Arr R T U) (h : Arr R S T) :
+    comp (comp f g) h = comp f (comp g h) :=
+  ext fun j => subst_comp_subst_apply g.z.hs h.z.hs (f.v j)
+
+@[simp] lemma cid [Finite S] (f : Arr R S T) : comp f ident = f := by
+  apply ext; intro j
+  change subst X (f.v j) = _
+  rw [subst_self]; rfl
+
+@[simp] lemma idc [Finite T] (f : Arr R S T) : comp ident f = f :=
+  ext fun j => subst_X f.z.hs j
+
+@[simp] lemma cz [Finite T] (f : Arr R T U) : comp f (0 : Arr R S T) = 0 :=
+  ext fun j => subst_zero_of_constantCoeff_zero (f.z j)
+
+@[simp] lemma zc [Finite T] (f : Arr R S T) : comp (0 : Arr R T U) f = 0 :=
+  by
+    apply ext; intro j
+    change subst f.v (0 : MvPowerSeries T R) = 0
+    rw [← coe_substAlgHom f.z.hs, map_zero]
+
+def D (f : Arr R S T) (j : T) (k : S) := coeff (single k 1) (f.v j)
+
+lemma dc [Fintype T] (f : Arr R T U) (g : Arr R S T) (j : U) (k : S) :
+    (comp f g).D j k = ∑ l, f.D j l * g.D l k := chain g.z _ _
+
+@[simp] lemma di (j : S) : (ident : Arr R S S).D j j = 1 :=
+  coeff_index_single_self_X _
+
+def pair (f : Arr R S T) (g : Arr R S U) : Arr R S (T ⊕ U) :=
+  ⟨Sum.elim f.v g.v, by rintro (i|i); exact f.z i; exact g.z i⟩
+
+def L : Arr R (T ⊕ U) T := vars Sum.inl
+def K : Arr R (T ⊕ U) U := vars Sum.inr
+
+@[simp] lemma lp [Finite T] [Finite U] (f : Arr R S T) (g : Arr R S U) :
+    comp L (pair f g) = f := ext fun j => subst_X (pair f g).z.hs (.inl j)
+
+@[simp] lemma kp [Finite T] [Finite U] (f : Arr R S T) (g : Arr R S U) :
+    comp K (pair f g) = g := ext fun j => subst_X (pair f g).z.hs (.inr j)
+
+lemma pc [Finite S] (f : Arr R S T) (g : Arr R S U) (h : Arr R V S) :
+    comp (pair f g) h = pair (comp f h) (comp g h) := by
+  apply ext; rintro (j|j) <;> rfl
+
+def x (j : S) : Arr R S Unit := vars fun _ => j
+
+def two (f g : Arr R S Unit) : Arr R S (Fin 2) :=
+  ⟨![f.v (), g.v ()], by intro j; fin_cases j; exact f.z (); exact g.z ()⟩
+
+lemma tc [Finite S] (f g : Arr R S Unit) (h : Arr R V S) :
+    comp (two f g) h = two (comp f h) (comp g h) := by
+  apply ext; intro j; fin_cases j <;> rfl
+
+@[simp] lemma xt0 (f g : Arr R S Unit) : comp (x 0) (two f g) = f :=
+  oneExt (subst_X (two f g).z.hs 0)
+
+@[simp] lemma xt1 (f g : Arr R S Unit) : comp (x 1) (two f g) = g :=
+  oneExt (subst_X (two f g).z.hs 1)
+
+lemma tx : two (x 0) (x 1) = (ident : Arr R (Fin 2) (Fin 2)) := by
+  apply ext; intro j; fin_cases j <;> rfl
+
+def row [Fintype S] (c : S → R) : Arr R S Unit :=
+  ⟨fun _ => ∑ j, C (c j) * X j, by intro; simp⟩
+
+def col (b : S → R) : Arr R Unit S :=
+  ⟨fun j => C (b j) * X (), by intro; simp⟩
+
+lemma dr [Fintype S] (c : S → R) (k : S) : (row c).D () k = c k := by
   classical
-  have h0 : e ≠ 0 := by rintro rfl; simp at he
-  obtain ⟨i, hi⟩ := Finsupp.ne_iff.1 h0
-  have hle : Finsupp.single i 1 ≤ e := Finsupp.single_le_iff.2 (Nat.one_le_iff_ne_zero.2 hi)
-  obtain ⟨d, rfl⟩ := exists_add_of_le hle
-  rw [map_add, Finsupp.degree_single] at he
-  have : d = 0 := by rw [← Finsupp.degree_eq_zero_iff]; omega
-  exact ⟨i, by rw [this, add_zero]⟩
+  simp [D, row, coeff_index_single_X]
 
-theorem taylor {k : ℕ} {a a' : S → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (ha' : ∀ i, constantCoeff (a' i) = 0)
-    (h : ∀ i, Lo (k + 1) (a i - a' i)) (f : MvPowerSeries S R) (hf : constantCoeff f = 0) :
-    Lo (k + 2) (subst a f - subst a' f - ∑ i, coeff (Finsupp.single i 1) f • (a i - a' i)) := by
-  classical
-  let l : MvPowerSeries S R := ∑ i, coeff (Finsupp.single i 1) f • X i
-  have hl : ∀ b : S → MvPowerSeries T R, (∀ i, constantCoeff (b i) = 0) → subst b l = ∑ i, coeff (Finsupp.single i 1) f • b i := by
-    intro b hb
-    rw [← coe_substAlgHom (hs hb), map_sum]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [map_smul, coe_substAlgHom, subst_X (hs hb)]
-  have h2 : Lo 2 (f - l) := by
-    intro e he
-    rcases Nat.lt_or_ge e.degree 1 with h1 | h1
-    · have : Lo 1 (f - l) := Lo.one.2 (by simp [l, hf])
-      exact this e h1
-    · obtain ⟨i, rfl⟩ := deg1 e (by omega)
-      simp only [l, map_sub, map_sum, map_smul, coeff_index_single_X, smul_eq_mul]
-      simp
-  have := taylor0 ha ha' h _ h2
-  rw [subst_sub (hs ha), subst_sub (hs ha'), hl a ha, hl a' ha'] at this
-  convert this using 1
-  simp only [smul_sub, Finset.sum_sub_distrib]
-  abel
+lemma db (b : S → R) (j : S) : (col b).D j () = b j := by
+  simp [D, col, linMulX]
 
-/-- linear coefficients of a composite -/
-theorem lin_subst {a : S → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (f : MvPowerSeries S R) (hf : constantCoeff f = 0) (t : T) :
-    coeff (Finsupp.single t 1) (subst a f) = ∑ i, coeff (Finsupp.single i 1) f * coeff (Finsupp.single t 1) (a i) := by
-  have := taylor (k := 0) (a' := fun _ => 0) ha (fun _ => map_zero _) (fun i => by rw [sub_zero]; exact Lo.one.2 (ha i)) f hf (Finsupp.single t 1) (by simp)
-  have h0 : subst (fun _ : S => (0 : MvPowerSeries T R)) f = 0 := subst_zero_of_constantCoeff_zero hf
-  rw [h0, sub_zero, map_sub, sub_eq_zero] at this
-  rw [this, map_sum]
-  refine Finset.sum_congr rfl fun i _ => ?_
-  rw [sub_zero, map_smul, smul_eq_mul]
+lemma inverse (f : Arr R Unit Unit) (h : f.D () () = 1) :
+    ∃ g : Arr R Unit Unit, comp f g = ident := by
+  let P : PowerSeries R := f.v ()
+  have u : IsUnit (PowerSeries.coeff 1 P) := by change IsUnit (f.D () ()); rw [h]; exact isUnit_one
+  exact ⟨⟨fun _ => P.substInvOfIsUnit u, fun _ =>
+    PowerSeries.constantCoeff_substInvOfIsUnit P u⟩,
+    oneExt (PowerSeries.subst_substInvOfIsUnit_right P (f.z ()) u)⟩
 
-theorem cs {a : S → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) {f : MvPowerSeries S R} (hf : constantCoeff f = 0) :
-    constantCoeff (subst a f) = 0 := constantCoeff_subst_eq_zero (hs ha) ha hf
+lemma separate [Fintype S] (e : Arr R S S) (p : Arr R S Unit) (b : S → R)
+    (h : ∀ j k, e.D j k = b j * p.D () k)
+    (u v : Arr R T S) (hu : comp e u = u) (hv : comp e v = v)
+    (hp : comp p u = comp p v) : u = v := by
+  suffices ∀ d, ∀ j, coeff d (u.v j) = coeff d (v.v j) from
+    ext fun j => MvPowerSeries.ext fun d => this d j
+  intro d
+  induction d using (Finsupp.lt_wf T).induction with
+  | h d ih =>
+    intro j
+    have aux {U : Type} (f : Arr R S U) (i : U) :
+        coeff d ((comp f u).v i) - coeff d ((comp f v).v i) =
+        ∑ k, f.D i k * (coeff d (u.v k) - coeff d (v.v k)) :=
+      jet u.z v.z d ih _
+    have A := aux p ()
+    rw [hp, sub_self] at A
+    have B := aux e j
+    simp only [hu, hv, h, mul_assoc, ← Finset.mul_sum, ← A, mul_zero] at B
+    exact sub_eq_zero.mp B
 
-/-- two fixed points of e with the same c-coordinate coincide -/
-theorem fixU {e : S → MvPowerSeries S R} (he : ∀ i, constantCoeff (e i) = 0) (b c : S → R)
-    (hl : ∀ i j, coeff (Finsupp.single j 1) (e i) = b i * c j) {y y' : S → MvPowerSeries T R} (hy : ∀ i, constantCoeff (y i) = 0)
-    (hy' : ∀ i, constantCoeff (y' i) = 0) (f1 : ∀ i, subst y (e i) = y i) (f2 : ∀ i, subst y' (e i) = y' i)
-    (hc : ∑ i, c i • y i = ∑ i, c i • y' i) : y = y' := by
-  have key : ∀ k, ∀ i, Lo (k + 1) (y i - y' i) := by
-    intro k
-    induction k with
-    | zero => intro i; exact (Lo.one.2 (hy i)).sub (Lo.one.2 (hy' i))
-    | succ k ih =>
-      intro i
-      have := taylor hy hy' ih (e i) (he i)
-      have h0 : ∑ j, coeff (Finsupp.single j 1) (e i) • (y j - y' j) = 0 := by
-        simp only [hl, mul_smul, ← Finset.smul_sum, smul_sub, Finset.sum_sub_distrib]
-        rw [hc, sub_self]
-      rwa [h0, sub_zero, f1, f2] at this
-  funext i
-  rw [← sub_eq_zero]
-  ext e
-  rw [map_zero]
-  exact key e.degree i e (by omega)
-end low
-end Aux425206
-
-namespace Aux425206
-open MvPowerSeries
-section comp
-variable {R : Type} [CommRing R] {n : ℕ} {T U : Type}
-
-theorem elim0 {A B : Type} {a : A → MvPowerSeries T R} {b : B → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0) :
-    ∀ i, constantCoeff (Sum.elim a b i) = 0 := by rintro (i | i) <;> simp [ha, hb]
-
-theorem ss {S S' : Type} [Finite S] [Finite S'] {a : S → MvPowerSeries S' R} {b : S' → MvPowerSeries U R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0)
-    (f : MvPowerSeries S R) : subst b (subst a f) = subst (fun s => subst b (a s)) f := subst_comp_subst_apply (hs ha) (hs hb) f
+lemma splitIdem [Fintype S] (e : Arr R S S) (b c : S → R)
+    (he : comp e e = e) (h : ∀ j k, e.D j k = b j * c k)
+    (hcb : ∑ j, c j * b j = 1) :
+    ∃ (i : Arr R Unit S) (p : Arr R S Unit), comp p i = ident ∧ comp i p = e := by
+  let p := comp (row c) e
+  have pe : comp p e = p := by unfold p; rw [ca, he]
+  have dp (k : S) : p.D () k = c k := by
+    unfold p
+    simp only [dc, dr, h, ← mul_assoc, ← Finset.sum_mul, hcb, one_mul]
+  obtain ⟨q,hq⟩ := inverse (comp p (col b)) (by simpa only [dc, dp, db] using hcb)
+  let i := comp e (comp (col b) q)
+  have pi : comp p i = ident := by
+    unfold i
+    rw [← ca p e, pe, ← ca, hq]
+  refine ⟨i,p,pi,separate e p b (by simp [dp, h]) _ _ ?_ he ?_⟩
+  · unfold i; rw [ca, ca, ← ca e e, he]
+  · rw [← ca, pi, idc, pe]
 
 variable (F : FGL n R)
 
-/-- naturality of the sum -/
-theorem sumN [Finite T] {a b : Fin n → MvPowerSeries T R} {c : T → MvPowerSeries U R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0)
-    (hc : ∀ i, constantCoeff (c i) = 0) (i : Fin n) : subst c (sumOf F.F a b i) = sumOf F.F (fun j => subst c (a j)) (fun j => subst c (b j)) i := by
-  unfold sumOf
-  rw [ss (elim0 ha hb) hc]
-  congr 1
-  funext s; rcases s with s | s <;> rfl
+def law : Arr R (Fin n ⊕ Fin n) (Fin n) := ⟨F.F,F.const⟩
 
-theorem sum0 {a b : Fin n → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0) (i : Fin n) :
-    constantCoeff (sumOf F.F a b i) = 0 := cs (elim0 ha hb) (F.const i)
+def plus (a b : Arr R T (Fin n)) : Arr R T (Fin n) := comp (law F) (pair a b)
 
-theorem Xc {S : Type} (s : S) : constantCoeff (X s : MvPowerSeries S R) = 0 := constantCoeff_X s
+lemma plusC [Finite T] (a b : Arr R T (Fin n)) (u : Arr R S T) :
+    comp (plus F a b) u = plus F (comp a u) (comp b u) := by
+  rw [plus, ca, pc]; rfl
 
-theorem sum_z {a : Fin n → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) : sumOf F.F a (fun _ => 0) = a := by
-  funext i
-  have h := congrArg (subst a) (congrFun F.add_zero i)
-  rw [sumN F Xc (fun _ => map_zero _) ha, subst_X (hs ha)] at h
-  simp only [subst_X (hs ha), subst_zero_of_constantCoeff_zero, map_zero] at h
-  have h0 : subst a (0 : MvPowerSeries (Fin n) R) = 0 := by rw [← coe_substAlgHom (hs ha), map_zero]
-  rw [h0] at h
-  exact h
+lemma plusLK : plus F L K = law F := by
+  have h : pair L K = (ident : Arr R (Fin n ⊕ Fin n) _) := by
+    apply ext; rintro (j|j) <;> rfl
+  rw [plus, h, cid]
 
-theorem sum_c {a b : Fin n → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0) :
-    sumOf F.F a b = sumOf F.F b a := by
-  funext i
-  have h := congrArg (subst (Sum.elim a b)) (congrFun F.comm i)
-  rw [sumN F (fun _ => Xc _) (fun _ => Xc _) (elim0 ha hb)] at h
-  simp only [subst_X (hs (elim0 ha hb)), Sum.elim_inl, Sum.elim_inr] at h
-  exact h.symm
+lemma plusZ (a : Arr R T (Fin n)) : plus F a 0 = a := by
+  have h : plus F ident 0 = ident := ext fun j => congrFun F.add_zero j
+  simpa only [plusC, idc, zc] using congrArg (fun t => comp t a) h
 
-theorem z_sum {a : Fin n → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) : sumOf F.F (fun _ => 0) a = a := by
-  rw [sum_c F (fun _ => map_zero _) ha, sum_z F ha]
+lemma zPlus (a : Arr R T (Fin n)) : plus F 0 a = a := by
+  have h : plus F 0 ident = ident := ext fun j => congrFun F.zero_add j
+  simpa only [plusC, idc, zc] using congrArg (fun t => comp t a) h
 
-theorem sum_a {a b c : Fin n → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0)
-    (hc : ∀ i, constantCoeff (c i) = 0) : sumOf F.F (sumOf F.F a b) c = sumOf F.F a (sumOf F.F b c) := by
-  funext i
-  have he := elim0 ha (elim0 hb hc)
-  have h := congrArg (subst (Sum.elim a (Sum.elim b c))) (congrFun F.assoc i)
-  rw [sumN F (sum0 F (fun _ => Xc _) (fun _ => Xc _)) (fun _ => Xc _) he, sumN F (fun _ => Xc _) (sum0 F (fun _ => Xc _) (fun _ => Xc _)) he] at h
-  simp only [sumN F (fun _ => Xc _) (fun _ => Xc _) he, subst_X (hs he), Sum.elim_inl, Sum.elim_inr] at h
-  exact h
+lemma plusComm (a b : Arr R T (Fin n)) : plus F b a = plus F a b := by
+  have h : plus F K L = law F := ext fun j => congrFun F.comm j
+  rw [← plusLK] at h
+  simpa only [plusC, lp, kp] using congrArg (fun t => comp t (pair a b)) h
 
-/-- endomorphisms on points -/
-theorem endo_pt {e : Fin n → MvPowerSeries (Fin n) R} (h : F.IsEndo e) {a b : Fin n → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0)
-    (hb : ∀ i, constantCoeff (b i) = 0) (i : Fin n) :
-    subst (sumOf F.F a b) (e i) = sumOf F.F (fun j => subst a (e j)) (fun j => subst b (e j)) i := by
-  have hh := congrArg (subst (Sum.elim a b)) (h.2 i)
-  have he := elim0 ha hb
-  rw [ss F.const he, sumN F (fun j => cs (fun _ => Xc _) (h.1 j)) (fun j => cs (fun _ => Xc _) (h.1 j)) he] at hh
-  simp only [ss (fun _ => Xc _) he, subst_X (hs he), Sum.elim_inl, Sum.elim_inr] at hh
-  exact hh
-end comp
+lemma plusAssoc (a b c : Arr R T (Fin n)) :
+    plus F (plus F a b) c = plus F a (plus F b c) := by
+  let u : Arr R (Fin n ⊕ Fin n ⊕ Fin n) (Fin n) := L
+  let v : Arr R (Fin n ⊕ Fin n ⊕ Fin n) (Fin n) := vars fun j => .inr (.inl j)
+  let w : Arr R (Fin n ⊕ Fin n ⊕ Fin n) (Fin n) := vars fun j => .inr (.inr j)
+  have h : plus F (plus F u v) w = plus F u (plus F v w) :=
+    ext fun j => congrFun F.assoc j
+  let t := pair a (pair b c)
+  have hv : comp v t = b := ext fun j => subst_X t.z.hs (.inr (.inl j))
+  have hw : comp w t = c := ext fun j => subst_X t.z.hs (.inr (.inr j))
+  have hu : comp u t = a := lp a (pair b c)
+  simpa only [plusC, hu, hv, hw] using congrArg (fun y => comp y t) h
 
-section split
-variable {R : Type} [CommRing R] {n : ℕ} (F : FGL n R)
+lemma endoPlus {e : Arr R (Fin n) (Fin n)} (he : F.IsEndo e.v)
+    (a b : Arr R T (Fin n)) :
+    comp e (plus F a b) = plus F (comp e a) (comp e b) := by
+  have h : comp e (law F) = plus F (comp e L) (comp e K) := ext he.2
+  rw [← plusLK] at h
+  simpa only [plusC, ca, lp, kp] using congrArg (fun y => comp y (pair a b)) h
 
-theorem ps (f : PowerSeries R) {T : Type} (a : MvPowerSeries T R) : f.subst a = subst (fun _ : Unit => a) (f : MvPowerSeries Unit R) := rfl
+def bin (g : Arr R (Fin 2) Unit) (a b : Arr R T Unit) := comp g (two a b)
 
-theorem v2 {T : Type} {a b : MvPowerSeries T R} (ha : constantCoeff a = 0) (hb : constantCoeff b = 0) : ∀ i, constantCoeff (![a, b] i) = 0 := by
-  intro i; fin_cases i <;> simp [ha, hb]
+lemma binC [Finite T] (g : Arr R (Fin 2) Unit) (a b : Arr R T Unit) (u : Arr R S T) :
+    comp (bin g a b) u = bin g (comp a u) (comp b u) := by
+  rw [bin, ca, tc]; rfl
 
-/-- a section of the coordinate p of a formal group law -/
-structure Sec where
-  i : Fin n → MvPowerSeries Unit R
-  p : MvPowerSeries (Fin n) R
-  hi : ∀ j, constantCoeff (i j) = 0
-  hp : constantCoeff p = 0
-  pi : subst i p = X ()
-  /-- i p is an endomorphism -/
-  e : ∀ {T : Type} (a b : Fin n → MvPowerSeries T R), (∀ j, constantCoeff (a j) = 0) → (∀ j, constantCoeff (b j) = 0) → ∀ j,
-    subst (fun _ => subst (sumOf F.F a b) p) (i j) = sumOf F.F (fun j => subst (fun _ => subst a p) (i j)) (fun j => subst (fun _ => subst b p) (i j)) j
+lemma mkGroup (g : Arr R (Fin 2) Unit)
+    (hz : bin g ident 0 = ident) (zh : bin g 0 ident = ident)
+    (hc : bin g (x (1 : Fin 2)) (x 0) = g)
+    (ha : bin g (bin g (x (0 : Fin 3)) (x 1)) (x 2) =
+      bin g (x (0 : Fin 3)) (bin g (x 1) (x 2))) :
+    ∃ G : FormalGroup R, G.IsComm ∧ G.toPowerSeries = g.v () := by
+  have h0 := congrArg (fun f => D f () ()) hz
+  have h1 := congrArg (fun f => D f () ()) zh
+  have z : (0 : Arr R Unit Unit).D () () = 0 := map_zero _
+  have m (a b : Arr R Unit Unit) : (bin g a b).D () () =
+      g.D () 0 * a.D () () + g.D () 1 * b.D () () := by
+    rw [bin, dc, Fin.sum_univ_two]; rfl
+  simp only [m, di, z, mul_one, mul_zero, add_zero, zero_add] at h0 h1
+  exact ⟨⟨g.v (), g.z (), h0, h1, congrArg (fun f => v f ()) ha⟩,
+    ⟨congrArg (fun f => v f ()) hc.symm⟩, rfl⟩
 
-variable {F} (s : Sec F)
-/-- the point i(u) -/
-noncomputable def Sec.pt {T : Type} (u : MvPowerSeries T R) : Fin n → MvPowerSeries T R := fun j => subst (fun _ => u) (s.i j)
-theorem Sec.pt0 {T : Type} {u : MvPowerSeries T R} (hu : constantCoeff u = 0) (j : Fin n) : constantCoeff (s.pt u j) = 0 := cs (fun _ => hu) (s.hi j)
-theorem Sec.ppt {T : Type} {u : MvPowerSeries T R} (hu : constantCoeff u = 0) : subst (s.pt u) s.p = u := by
-  have := congrArg (subst (fun _ : Unit => u)) s.pi
-  rw [ss s.hi (fun _ => hu), subst_X (hs fun _ => hu)] at this
-  exact this
+lemma transport (e : Arr R (Fin n) (Fin n)) (he : F.IsEndo e.v)
+    (i : Arr R Unit (Fin n)) (p : Arr R (Fin n) Unit)
+    (pi : comp p i = ident) (ip : comp i p = e) :
+    ∃ G : FormalGroup R, G.IsComm ∧ IsSummand F G i.v (p.v ()) := by
+  let g := comp p (plus F (comp i (x (0 : Fin 2))) (comp i (x 1)))
+  have eval {T : Type} (a b : Arr R T Unit) :
+      bin g a b = comp p (plus F (comp i a) (comp i b)) := by
+    simp only [bin, g, ca, plusC, xt0, xt1]
+  have ei : comp e i = i := by rw [← ip, ca, pi, cid]
+  have pe : comp p e = p := by rw [← ip, ← ca, pi, idc]
+  have inc {T : Type} (a b : Arr R T Unit) :
+      comp i (bin g a b) = plus F (comp i a) (comp i b) := by
+    rw [eval, ← ca, ip, endoPlus F he, ← ca e i, ei, ← ca e i, ei]
+  have proj : comp p (law F) = bin g (comp p L) (comp p K) := by
+    rw [eval, ← ca i p, ← ca i p, ip, ← endoPlus F he, ← ca, pe, plusLK]
+  obtain ⟨G,hG,hg⟩ := mkGroup g
+    (by rw [eval, cid, cz, plusZ, pi])
+    (by rw [eval, cid, cz, zPlus, pi])
+    (by rw [eval, plusComm])
+    (by rw [eval, eval _ (bin g _ _), inc, inc, plusAssoc])
+  refine ⟨G,hG,i.z,p.z (),?_,?_,?_⟩
+  · have ih := inc (x (0 : Fin 2)) (x 1)
+    rw [bin, tx, cid] at ih
+    intro j
+    rw [hg]
+    exact congrArg (fun t => v t j) ih
+  · rw [hg]
+    exact congrArg (fun t => v t ()) proj
+  · exact congrArg (fun t => v t ()) pi
 
-noncomputable def Sec.G0 : MvPowerSeries (Fin 2) R := subst (sumOf F.F (s.pt (X 0)) (s.pt (X 1))) s.p
+lemma recover (G : FormalGroup R) (I : Fin n → PowerSeries R) (P : MvPowerSeries (Fin n) R)
+    (h : IsSummand F G I P) :
+    ∃ (e : Fin n → MvPowerSeries (Fin n) R) (b c : Fin n → R),
+      (∀ j, (I j).subst P = e j) ∧ F.IsEndo e ∧ (∀ j, subst e (e j) = e j) ∧
+      (∀ j k, lin e j k = b j * c k) ∧ ∑ j, c j * b j = 1 := by
+  obtain ⟨hI,hP,hi,hp,hpi⟩ := h
+  let i : Arr R Unit (Fin n) := ⟨I,hI⟩
+  let p : Arr R (Fin n) Unit := ⟨fun _ => P, fun _ => hP⟩
+  let g : Arr R (Fin 2) Unit := ⟨fun _ => G.toPowerSeries, fun _ => G.zero_constantCoeff⟩
+  have pi : comp p i = ident := oneExt hpi
+  have inc : comp i g = plus F (comp i (x 0)) (comp i (x 1)) := ext hi
+  have proj : comp p (law F) = bin g (comp p L) (comp p K) := oneExt hp
+  let e := comp i p
+  have he : comp e (law F) = plus F (comp e L) (comp e K) := by
+    unfold e
+    rw [ca, proj, bin, ← ca, inc, plusC]
+    simp only [ca, xt0, xt1]
+  have ee : comp e e = e := by
+    unfold e
+    rw [ca, ← ca p i, pi, idc]
+  refine ⟨e.v, fun j => i.D j (), p.D (), fun _ => rfl,
+    ⟨e.z, fun j => congrArg (fun t => v t j) he⟩,
+    fun j => congrArg (fun t => v t j) ee, ?_, ?_⟩
+  · intro j k
+    change (comp i p).D j k = _
+    simp [dc]
+  · rw [← dc, pi, di]
 
-theorem Sec.pn {T U : Type} [Finite T] {u : MvPowerSeries T R} (hu : constantCoeff u = 0) {c : T → MvPowerSeries U R} (hc : ∀ j, constantCoeff (c j) = 0) (j) :
-    subst c (s.pt u j) = s.pt (subst c u) j := by
-  unfold Sec.pt; rw [ss (fun _ => hu) hc]
+def w : Fin 2 → MvPowerSeries (Fin 2 ⊕ Fin 2) R :=
+  ![X (Sum.inl 0) + X (Sum.inr 0),
+    X (Sum.inl 1) + X (Sum.inr 1) + X (Sum.inl 0) * X (Sum.inr 0)]
 
-theorem Sec.G {T : Type} {u v : MvPowerSeries T R} (hu : constantCoeff u = 0) (hv : constantCoeff v = 0) :
-    subst ![u, v] s.G0 = subst (sumOf F.F (s.pt u) (s.pt v)) s.p := by
-  unfold Sec.G0
-  have h2 := v2 hu hv
-  rw [ss (sum0 F (s.pt0 (Xc _)) (s.pt0 (Xc _))) h2]
-  congr 1
+lemma wz : Z (w (R := R)) := by
+  intro j; fin_cases j <;> simp [w]
+
+def addW (a b : Fin 2 → MvPowerSeries T R) : Fin 2 → MvPowerSeries T R :=
+  ![a 0 + b 0, a 1 + b 1 + a 0 * b 0]
+
+lemma sumW {a b : Fin 2 → MvPowerSeries T R} (ha : Z a) (hb : Z b) :
+    sumOf w a b = addW a b := by
+  have hs : HasSubst (Sum.elim a b) := (pair ⟨a,ha⟩ ⟨b,hb⟩).z.hs
   funext j
-  rw [sumN F (s.pt0 (Xc _)) (s.pt0 (Xc _)) h2]
-  simp only [s.pn (Xc _) h2, subst_X (hs h2)]
+  fin_cases j <;> simp [sumOf,w,addW,subst_add hs,subst_mul hs,subst_X hs]
+
+lemma addWz {a b : Fin 2 → MvPowerSeries T R} (ha : Z a) (hb : Z b) :
+    Z (addW a b) := by
+  intro j; fin_cases j <;> simp [addW, ha 0, ha 1, hb 0, hb 1]
+
+lemma zx (k : S → T) : Z (fun j => (X (k j) : MvPowerSeries T R)) :=
+  fun _ => constantCoeff_X _
+
+def witt : FGL 2 R where
+  F := w
+  const := wz
+  add_zero := by
+    rw [sumW (zx (fun i => i)) (by intro; simp)]
+    funext j; fin_cases j <;> simp [addW]
+  zero_add := by
+    rw [sumW (by intro; simp) (zx (fun i => i))]
+    funext j; fin_cases j <;> simp [addW]
+  comm := by
+    rw [sumW (zx _) (zx _)]
+    funext j; fin_cases j <;> simp [w,addW,add_comm,mul_comm]
+  assoc := by
+    rw [sumW (zx _) (zx _), sumW (addWz (zx _) (zx _)) (zx _),
+      sumW (zx _) (zx _), sumW (zx _) (addWz (zx _) (zx _))]
+    funext j; fin_cases j <;> simp [addW] <;> ring
+
+lemma squareCoeff (f : PowerSeries R) (h : PowerSeries.constantCoeff f = 0) :
+    PowerSeries.coeff 2 (f ^ 2) = (PowerSeries.coeff 1 f) ^ 2 := by
+  simp [pow_two, PowerSeries.coeff_mul, Finset.Nat.sum_antidiagonal_succ,
+    PowerSeries.coeff_zero_eq_constantCoeff_apply, h]
+
+lemma doubleZero [CharP R 2] (f : MvPowerSeries T R) : f + f = 0 := by
+  ext; simp [CharTwo.add_self_eq_zero]
+
+lemma twice [CharP R 2] (a : Arr R T (Fin 2)) :
+    plus witt a a = two 0 ⟨fun _ => a.v 0 ^ 2, by intro; simp [a.z 0]⟩ := by
+  apply ext; intro j
+  change sumOf w a.v a.v j = ![0, a.v 0 ^ 2] j
+  rw [sumW a.z a.z]
+  fin_cases j <;> simp [addW, doubleZero, pow_two]
+
+def axis0 : Arr R Unit (Fin 2) := two ident 0
+def axis1 : Arr R Unit (Fin 2) := two 0 ident
+
+def squaring : Arr R Unit Unit :=
+  ⟨fun _ => X () ^ 2, by intro; simp⟩
+
+lemma doubleAxis [CharP R 2] :
+    plus witt axis0 axis0 = comp (axis1 (R := R)) squaring := by
+  rw [twice, axis1, tc, zc, idc]
   rfl
 
-theorem Sec.Gc : constantCoeff s.G0 = 0 := cs (sum0 F (s.pt0 (Xc _)) (s.pt0 (Xc _))) s.hp
+lemma axisD (e : Arr R (Fin 2) (Fin 2)) (j : Fin 2) :
+    (comp e axis0).D j () = e.D j 0 ∧ (comp e axis1).D j () = e.D j 1 := by
+  have h0 : (axis0 (R := R)).D 0 () = 1 := di ()
+  have h1 : (axis1 (R := R)).D 1 () = 1 := di ()
+  have z0 : (axis0 (R := R)).D 1 () = 0 := map_zero _
+  have z1 : (axis1 (R := R)).D 0 () = 0 := map_zero _
+  simp only [dc, Fin.sum_univ_two, h0, h1, z0, z1, mul_one, mul_zero, add_zero, zero_add,
+    and_self]
 
-/-- i is a homomorphism -/
-theorem Sec.iG {T : Type} {u v : MvPowerSeries T R} (hu : constantCoeff u = 0) (hv : constantCoeff v = 0) :
-    s.pt (subst ![u, v] s.G0) = sumOf F.F (s.pt u) (s.pt v) := by
-  rw [s.G hu hv]
-  funext j
-  have := s.e _ _ (s.pt0 hu) (s.pt0 hv) j
-  rw [s.ppt hu, s.ppt hv] at this
-  exact this
+lemma doubleD [CharP R 2] (e : Arr R (Fin 2) (Fin 2)) (he : witt.IsEndo e.v) :
+    e.D 0 1 = 0 ∧ e.D 1 1 = (e.D 0 0) ^ 2 := by
+  have h := endoPlus witt he axis0 axis0
+  rw [doubleAxis, ← ca, twice] at h
+  have eq (j : Fin 2) :
+      e.D j 1 = PowerSeries.coeff 2 ((comp (comp e axis1) squaring).v j) := by
+    rw [← (axisD e j).2]
+    change PowerSeries.coeff 1 ((comp e axis1).v j) =
+      PowerSeries.coeff 2 (PowerSeries.subst (PowerSeries.X ^ 2 : PowerSeries R)
+        ((comp e axis1).v j))
+    simp [PowerSeries.coeff_subst_X_pow]
+  constructor
+  · rw [eq 0,h]
+    exact (PowerSeries.coeff 2).map_zero
+  · rw [eq 1,h, ← (axisD e 0).1]
+    exact squareCoeff _ ((comp e axis0).z 0)
 
-theorem Sec.Gz {T : Type} {u : MvPowerSeries T R} (hu : constantCoeff u = 0) : subst ![u, 0] s.G0 = u := by
-  rw [s.G hu (map_zero _)]
-  have : s.pt (0 : MvPowerSeries T R) = fun _ => 0 := by
-    funext j; exact subst_zero_of_constantCoeff_zero (s.hi j)
-  rw [this, sum_z F (s.pt0 hu), s.ppt hu]
+lemma noSummand [IsDomain R] [CharP R 2] (G : FormalGroup R)
+    (i : Fin 2 → PowerSeries R) (p : MvPowerSeries (Fin 2) R) :
+    ¬ IsSummand witt G i p := by
+  intro hs
+  obtain ⟨e,b,c,_,he,_,hl,ht⟩ := recover witt G i p hs
+  obtain ⟨h01,h11⟩ := doubleD ⟨e,he.1⟩ he
+  change lin e 0 1 = 0 at h01
+  change lin e 1 1 = (lin e 0 0) ^ 2 at h11
+  rw [hl] at h01
+  rw [hl,hl] at h11
+  have h00 : b 0 * c 0 = 0 := by
+    rcases mul_eq_zero.mp h01 with h | h
+    · rw [h,zero_mul]
+    · exact sq_eq_zero_iff.mp (h11.symm.trans (by rw [h,mul_zero]))
+  rw [Fin.sum_univ_two, mul_comm (c 0), mul_comm (c 1), h11, h00, zero_pow (by decide),
+    zero_add] at ht
+  exact zero_ne_one ht
 
-theorem Sec.Gcomm {T : Type} {u v : MvPowerSeries T R} (hu : constantCoeff u = 0) (hv : constantCoeff v = 0) :
-    subst ![u, v] s.G0 = subst ![v, u] s.G0 := by
-  rw [s.G hu hv, s.G hv hu, sum_c F (s.pt0 hu) (s.pt0 hv)]
+end Arr
+end
+end Projector
 
-theorem Sec.Gassoc {T : Type} {u v w : MvPowerSeries T R} (hu : constantCoeff u = 0) (hv : constantCoeff v = 0) (hw : constantCoeff w = 0) :
-    subst ![subst ![u, v] s.G0, w] s.G0 = subst ![u, subst ![v, w] s.G0] s.G0 := by
-  rw [s.G (cs (v2 hu hv) s.Gc) hw, s.G hu (cs (v2 hv hw) s.Gc), s.iG hu hv, s.iG hv hw, sum_a F (s.pt0 hu) (s.pt0 hv) (s.pt0 hw)]
-
-theorem Sec.lin0 : coeff (Finsupp.single 0 1) s.G0 = 1 := by
-  have h := congrArg (coeff (Finsupp.single () 1)) (s.Gz (T := Unit) (Xc ()))
-  rw [lin_subst (v2 (Xc _) (map_zero _)) _ s.Gc, Fin.sum_univ_two] at h
-  simpa [coeff_index_single_X] using h
-
-theorem Sec.lin1 : coeff (Finsupp.single 1 1) s.G0 = 1 := by
-  have h := congrArg (coeff (Finsupp.single () 1)) ((s.Gcomm (T := Unit) (map_zero _) (Xc ())).trans (s.Gz (T := Unit) (Xc ())))
-  rw [lin_subst (v2 (map_zero _) (Xc _)) _ s.Gc, Fin.sum_univ_two] at h
-  simpa [coeff_index_single_X] using h
-
-noncomputable def Sec.FG : FormalGroup R where
-  toPowerSeries := s.G0
-  zero_constantCoeff := s.Gc
-  lin_coeff_X := s.lin0
-  lin_coeff_Y := s.lin1
-  assoc := s.Gassoc (Xc _) (Xc _) (Xc _)
-
-theorem Sec.isComm : s.FG.IsComm where
-  comm := by
-    have h := s.Gcomm (Xc (R := R) (1 : Fin 2)) (Xc 0)
-    have h2 : (![X 0, X 1] : Fin 2 → MvPowerSeries (Fin 2) R) = X := by funext i; fin_cases i <;> rfl
-    rw [h2, subst_self] at h
-    exact h.symm
-
-theorem Sec.summand : IsSummand F s.FG s.i s.p := by
-  refine ⟨s.hi, s.hp, ?_, ?_, s.pi⟩
-  · intro j
-    have := congrFun (s.iG (Xc (R := R) (0 : Fin 2)) (Xc 1)) j
-    have h2 : (![X 0, X 1] : Fin 2 → MvPowerSeries (Fin 2) R) = X := by funext i; fin_cases i <;> rfl
-    rw [h2, subst_self] at this
-    exact this
-  · have hl : ∀ k, constantCoeff ((fun k => (X (Sum.inl k) : MvPowerSeries (Fin n ⊕ Fin n) R)) k) = 0 := fun _ => Xc _
-    have hr : ∀ k, constantCoeff ((fun k => (X (Sum.inr k) : MvPowerSeries (Fin n ⊕ Fin n) R)) k) = 0 := fun _ => Xc _
-    refine Eq.trans ?_ (s.G (cs hl s.hp) (cs hr s.hp)).symm
-    have h1 : sumOf F.F (fun k => (X (Sum.inl k) : MvPowerSeries (Fin n ⊕ Fin n) R)) (fun k => X (Sum.inr k)) = F.F := by
-      funext j
-      unfold sumOf
-      have : Sum.elim (fun k => (X (Sum.inl k) : MvPowerSeries (Fin n ⊕ Fin n) R)) (fun k => X (Sum.inr k)) = X := by
-        funext t; rcases t with t | t <;> rfl
-      rw [this, subst_self]; rfl
-    have h3 := s.e _ _ hl hr
-    rw [h1] at h3
-    have h4 : (sumOf F.F (s.pt (subst (fun k => (X (Sum.inl k) : MvPowerSeries (Fin n ⊕ Fin n) R)) s.p)) (s.pt (subst (fun k => X (Sum.inr k)) s.p)))
-        = s.pt (subst F.F s.p) := funext fun j => (h3 j).symm
-    rw [h4, s.ppt (cs F.const s.hp)]
-
-/-- an idempotent endomorphism with rank one linear part gives a section -/
-theorem mkSec {e : Fin n → MvPowerSeries (Fin n) R} (he : F.IsEndo e) (hid : ∀ i, subst e (e i) = e i) (b c : Fin n → R)
-    (hl : ∀ i j, coeff (Finsupp.single j 1) (e i) = b i * c j) (hbc : ∑ i, c i * b i = 1) :
-    ∃ s : Sec F, ∀ j, subst (fun _ => s.p) (s.i j) = e j := by
-  -- first section
-  let l : Fin n → MvPowerSeries Unit R := fun j => b j • X ()
-  have l0 : ∀ j, constantCoeff (l j) = 0 := fun j => by simp [l]
-  let i0 : Fin n → MvPowerSeries Unit R := fun j => subst l (e j)
-  have i00 : ∀ j, constantCoeff (i0 j) = 0 := fun j => cs l0 (he.1 j)
-  have i0e : ∀ j, subst i0 (e j) = i0 j := fun j => by
-    have := congrArg (subst l) (hid j)
-    rwa [ss he.1 l0] at this
-  let w : PowerSeries R := (∑ j, c j • i0 j : MvPowerSeries Unit R)
-  have w0 : PowerSeries.constantCoeff w = 0 := by
-    change constantCoeff (∑ j, c j • i0 j : MvPowerSeries Unit R) = 0
-    simp [i00]
-  have w1 : PowerSeries.coeff 1 w = 1 := by
-    change coeff (Finsupp.single () 1) (∑ j, c j • i0 j : MvPowerSeries Unit R) = 1
-    have : ∀ j, coeff (Finsupp.single () 1) (i0 j) = b j := fun j => by
-      rw [lin_subst l0 _ (he.1 j)]
-      simp only [hl, l, map_smul, coeff_index_single_X, smul_eq_mul, if_true, mul_one, mul_assoc, ← Finset.mul_sum]
-      rw [hbc, mul_one]
-    simp only [map_sum, map_smul, this, smul_eq_mul, hbc]
-  have : Invertible (PowerSeries.coeff 1 w) := by rw [w1]; exact invertibleOne
-  let v : MvPowerSeries Unit R := w.substInv
-  have v0 : constantCoeff v = 0 := PowerSeries.constantCoeff_substInv w
-  have wv : subst (fun _ : Unit => v) (w : MvPowerSeries Unit R) = X () := PowerSeries.subst_substInv_right w w0
-  let i1 : Fin n → MvPowerSeries Unit R := fun j => subst (fun _ => v) (i0 j)
-  have i10 : ∀ j, constantCoeff (i1 j) = 0 := fun j => cs (fun _ => v0) (i00 j)
-  have i1e : ∀ j, subst i1 (e j) = i1 j := fun j => by
-    have := congrArg (subst (fun _ : Unit => v)) (i0e j)
-    rwa [ss i00 (fun _ => v0)] at this
-  have sm : ∀ {S T : Type} [Finite S] (a : S → MvPowerSeries T R) (_ : ∀ j, constantCoeff (a j) = 0) (f : Fin n → MvPowerSeries S R),
-      subst a (∑ j, c j • f j) = ∑ j, c j • subst a (f j) := by
-    intro S T _ a ha f
-    rw [← coe_substAlgHom (hs ha), map_sum]
-    exact Finset.sum_congr rfl fun j _ => map_smul _ _ _
-  have ci1 : ∑ j, c j • i1 j = X () := by
-    rw [← wv]; exact (sm _ (fun _ => v0) i0).symm
-  let p : MvPowerSeries (Fin n) R := ∑ j, c j • e j
-  have p0 : constantCoeff p = 0 := by simp [p, he.1]
-  have pi : subst i1 p = X () := by
-    rw [sm _ i10]; simp only [i1e]; exact ci1
-  have ip : ∀ j, subst (fun _ => p) (i1 j) = e j := by
-    have := fixU (y := fun j => subst (fun _ => p) (i1 j)) (y' := e) he.1 b c hl (fun j => cs (fun _ => p0) (i10 j)) he.1
-      (fun j => by
-        have := congrArg (subst (fun _ : Unit => p)) (i1e j)
-        rwa [ss i10 (fun _ => p0)] at this) hid (by
-        rw [← sm _ (fun _ => p0) i1, ci1, subst_X (hs fun _ => p0)])
-    exact fun j => congrFun this j
-  have ipa : ∀ {T : Type} (a : Fin n → MvPowerSeries T R), (∀ j, constantCoeff (a j) = 0) → ∀ j, subst (fun _ => subst a p) (i1 j) = subst a (e j) := by
-    intro T a ha j
-    rw [← ip j, ss (fun _ => p0) ha]
-  refine ⟨⟨i1, p, i10, p0, pi, ?_⟩, ip⟩
-  intro T a b ha hb j
-  rw [ipa _ (sum0 F ha hb), endo_pt F he ha hb]
-  simp only [ipa a ha, ipa b hb]
-end split
-end Aux425206
-
-namespace Aux425206
-open MvPowerSeries
-section conv
-variable {R : Type} [CommRing R] {n : ℕ} (F : FGL n R)
-
-theorem iu {G : FormalGroup R} {i : Fin n → PowerSeries R} {p : MvPowerSeries (Fin n) R} (h : IsSummand F G i p) {T : Type} {u v : MvPowerSeries T R}
-    (hu : constantCoeff u = 0) (hv : constantCoeff v = 0) (j : Fin n) : subst (fun _ : Unit => subst ![u, v] G.toPowerSeries) (i j : MvPowerSeries Unit R) =
-      sumOf F.F (fun k => subst (fun _ : Unit => u) (i k : MvPowerSeries Unit R)) (fun k => subst (fun _ : Unit => v) (i k : MvPowerSeries Unit R)) j := by
-  have hi' : ∀ j, constantCoeff (i j : MvPowerSeries Unit R) = 0 := h.1
-  have h1 : subst (fun _ : Unit => G.toPowerSeries) (i j : MvPowerSeries Unit R) =
-    sumOf F.F (fun k => subst (fun _ : Unit => (X 0 : MvPowerSeries (Fin 2) R)) (i k : MvPowerSeries Unit R))
-      (fun k => subst (fun _ : Unit => (X 1 : MvPowerSeries (Fin 2) R)) (i k : MvPowerSeries Unit R)) j := h.2.2.1 j
-  have hh := v2 hu hv
-  have k := congrArg (subst ![u, v]) h1
-  rw [ss (fun _ => G.zero_constantCoeff) hh, sumN F (fun k => cs (fun _ => Xc _) (hi' k)) (fun k => cs (fun _ => Xc _) (hi' k)) hh] at k
-  simp only [ss (fun _ => Xc _) hh, subst_X (hs hh)] at k
-  exact k
-
-theorem conv {G : FormalGroup R} {i : Fin n → PowerSeries R} {p : MvPowerSeries (Fin n) R} (h : IsSummand F G i p) :
-    F.IsEndo (fun j => (i j).subst p) ∧ (∀ j, subst (fun k => (i k).subst p) ((i j).subst p) = (i j).subst p) ∧
-    ∃ b c : Fin n → R, (∀ j k, lin (fun j => (i j).subst p) j k = b j * c k) ∧ ∑ j, c j * b j = 1 := by
-  have hiu := @iu R _ n F G i p h
-  obtain ⟨hi, hp, h1, h2, h3⟩ := h
-  have hi' : ∀ j, constantCoeff (i j : MvPowerSeries Unit R) = 0 := hi
-  have e0 : ∀ j, constantCoeff ((i j).subst p) = 0 := fun j => cs (fun _ => hp) (hi' j)
-  have h3' : subst i p = (X () : MvPowerSeries Unit R) := h3
-  refine ⟨⟨e0, fun j => ?_⟩, fun j => ?_, fun j => coeff (Finsupp.single () 1) (i j : MvPowerSeries Unit R), fun k => coeff (Finsupp.single k 1) p, fun j k => ?_, ?_⟩
-  · have hl : ∀ k, constantCoeff ((fun k => (X (Sum.inl k) : MvPowerSeries (Fin n ⊕ Fin n) R)) k) = 0 := fun _ => Xc _
-    have hr : ∀ k, constantCoeff ((fun k => (X (Sum.inr k) : MvPowerSeries (Fin n ⊕ Fin n) R)) k) = 0 := fun _ => Xc _
-    have k := hiu (cs hl hp) (cs hr hp) j
-    rw [← h2] at k
-    change subst F.F (subst (fun _ : Unit => p) (i j : MvPowerSeries Unit R)) = _
-    rw [ss (fun _ => hp) F.const, k]
-    congr 1
-    · funext k; exact (ss (fun _ => hp) hl _).symm
-    · funext k; exact (ss (fun _ => hp) hr _).symm
-  · simp only [ps] at e0 ⊢
-    rw [ss (fun _ => hp) e0]
-    have : subst (fun k => subst (fun _ : Unit => p) (i k : MvPowerSeries Unit R)) p = p := by
-      have := congrArg (subst (fun _ : Unit => p)) h3'
-      rwa [ss hi' (fun _ => hp), subst_X (hs fun _ => hp)] at this
-    rw [this]
-  · unfold lin
-    change coeff _ (subst (fun _ : Unit => p) (i j : MvPowerSeries Unit R)) = _
-    rw [lin_subst (fun _ => hp) _ (hi' j)]
-    simp
-  · have := congrArg (coeff (Finsupp.single () 1)) h3'
-    rw [lin_subst hi' _ hp, coeff_index_single_X] at this
-    simpa using this
-end conv
-
-section witt
-variable (R : Type) [CommRing R]
-
-noncomputable def WF : Fin 2 → MvPowerSeries (Fin 2 ⊕ Fin 2) R :=
-  ![X (Sum.inl 0) + X (Sum.inr 0), X (Sum.inl 1) + X (Sum.inr 1) + X (Sum.inl 0) * X (Sum.inr 0)]
-
-theorem Ws {T : Type} {a b : Fin 2 → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0) :
-    sumOf (WF R) a b = ![a 0 + b 0, a 1 + b 1 + a 0 * b 0] := by
-  have h := hs (elim0 ha hb)
-  funext i
-  fin_cases i
-  · simp [sumOf, WF, subst_add h, subst_X h]
-  · simp [sumOf, WF, subst_add h, subst_mul h, subst_X h]
-
-theorem W0 {T : Type} {a b : Fin 2 → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0) :
-    ∀ i, constantCoeff ((![a 0 + b 0, a 1 + b 1 + a 0 * b 0] : Fin 2 → MvPowerSeries T R) i) = 0 := by
-  intro i; fin_cases i <;> simp [ha, hb]
-
-theorem Wa {T : Type} {a b c : Fin 2 → MvPowerSeries T R} (ha : ∀ i, constantCoeff (a i) = 0) (hb : ∀ i, constantCoeff (b i) = 0)
-    (hc : ∀ i, constantCoeff (c i) = 0) : sumOf (WF R) (sumOf (WF R) a b) c = sumOf (WF R) a (sumOf (WF R) b c) := by
-  rw [Ws R ha hb, Ws R hb hc, Ws R (W0 R ha hb) hc, Ws R ha (W0 R hb hc)]
-  funext i; fin_cases i
-  · simp [add_assoc]
-  · simp; ring
-
-noncomputable def W : FGL 2 R where
-  F := WF R
-  const i := by fin_cases i <;> simp [WF]
-  add_zero := by
-    rw [Ws R (fun _ => Xc _) (fun _ => map_zero _)]; funext i; fin_cases i <;> simp
-  zero_add := by
-    rw [Ws R (fun _ => map_zero _) (fun _ => Xc _)]; funext i; fin_cases i <;> simp
-  comm := by
-    rw [Ws R (fun _ => Xc _) (fun _ => Xc _)]
-    funext i; fin_cases i
-    · simp [WF, add_comm]
-    · simp [WF]; ring
-  assoc := Wa R (fun _ => Xc _) (fun _ => Xc _) (fun _ => Xc _)
-
-variable {R}
-/-- substituting a nonzero series into a series over a domain is injective -/
-theorem inj0 [IsDomain R] {f q : PowerSeries R} (hf : PowerSeries.constantCoeff f = 0) (hf0 : f ≠ 0) (h : q.subst f = 0) : q = 0 := by
-  by_contra hq
-  have hfs : PowerSeries.HasSubst f := PowerSeries.HasSubst.of_constantCoeff_zero' hf
-  obtain ⟨m, g, hg, rfl⟩ : ∃ (m : ℕ) (g : PowerSeries R), PowerSeries.constantCoeff g ≠ 0 ∧ q = PowerSeries.X ^ m * g := by
-    refine ⟨q.order.toNat, PowerSeries.divXPowOrder q, ?_, (PowerSeries.X_pow_order_mul_divXPowOrder).symm⟩
-    rw [PowerSeries.constantCoeff_divXPowOrder]
-    exact PowerSeries.coeff_order hq
-  rw [PowerSeries.subst_mul hfs, PowerSeries.subst_pow hfs, PowerSeries.subst_X hfs] at h
-  have h1 := (mul_eq_zero.1 h).resolve_left (pow_ne_zero _ hf0)
-  have h2 : g = (g - PowerSeries.C (PowerSeries.constantCoeff g)) + PowerSeries.C (PowerSeries.constantCoeff g) := by ring
-  have h3 : PowerSeries.constantCoeff ((g - PowerSeries.C (PowerSeries.constantCoeff g)).subst f) = 0 :=
-    PowerSeries.constantCoeff_subst_eq_zero hf _ (by simp)
-  rw [h2, PowerSeries.subst_add hfs, PowerSeries.subst_C] at h1
-  have h4 := congrArg PowerSeries.constantCoeff h1
-  rw [map_add, h3, zero_add, map_zero] at h4
-  exact hg ((PowerSeries.constantCoeff_C _).symm.trans h4)
-
-theorem noSummand [IsDomain R] [CharP R 2] (G : FormalGroup R) (i : Fin 2 → PowerSeries R) (p : MvPowerSeries (Fin 2) R) : ¬ IsSummand (W R) G i p := by
-  intro h
-  have hiu := @iu R _ 2 (W R) G i p h
-  obtain ⟨hi, hp, h1, h2, h3⟩ := h
-  have two : ∀ {T : Type} (x : MvPowerSeries T R), x + x = 0 := by
-    intro T x
-    have h : (2 : R) = 0 := CharP.cast_eq_zero R 2
-    ext e
-    rw [map_add, ← two_mul, h, zero_mul, map_zero]
-  have hi' : ∀ j, constantCoeff (i j : MvPowerSeries Unit R) = 0 := hi
-  let x : MvPowerSeries Unit R := X ()
-  have hx : ∀ j, constantCoeff (![x, x] j) = 0 := v2 (Xc _) (Xc _)
-  let g : MvPowerSeries Unit R := subst ![x, x] G.toPowerSeries
-  have g0 : constantCoeff g = 0 := cs hx G.zero_constantCoeff
-  have dbl : ∀ {T : Type} (a : Fin 2 → MvPowerSeries T R), (∀ j, constantCoeff (a j) = 0) → sumOf (W R).F a a = ![0, a 0 ^ 2] := by
-    intro T a ha
-    refine (Ws R ha ha).trans ?_
-    rw [two, two, zero_add, pow_two]
-  -- i commutes with doubling
-  have ig : ∀ {T : Type} (u : MvPowerSeries T R), constantCoeff u = 0 → ∀ j, subst (fun _ : Unit => subst (fun _ : Unit => u) g) (i j : MvPowerSeries Unit R) =
-      (![0, (subst (fun _ : Unit => u) (i 0 : MvPowerSeries Unit R)) ^ 2] : Fin 2 → MvPowerSeries T R) j := by
-    intro T u hu j
-    have k := hiu hu hu j
-    have hg : subst (fun _ : Unit => u) g = subst ![u, u] G.toPowerSeries := by
-      simp only [g]
-      rw [ss hx (fun _ => hu)]
-      congr 1
-      funext t
-      fin_cases t <;> exact subst_X (hs fun _ => hu) _
-    rw [hg, k]
-    exact congrFun (dbl (fun k => subst (fun _ : Unit => u) (i k : MvPowerSeries Unit R)) (fun k => cs (fun _ => hu) (hi' k))) j
-  have xs : ∀ f : MvPowerSeries Unit R, subst (fun _ : Unit => x) f = f := fun f => by
-    have : (fun _ : Unit => x) = X := by funext t; rfl
-    rw [this, subst_self]; rfl
-  have ig1 := ig x (Xc _)
-  rw [xs, xs] at ig1
-  -- doubling twice is zero
-  have gg : subst (fun _ : Unit => g) g = 0 := by
-    have k := ig g g0
-    have k0 : subst (fun _ : Unit => g) (i 0 : MvPowerSeries Unit R) = 0 := ig1 0
-    rw [k0] at k
-    have g1 : constantCoeff (subst (fun _ : Unit => g) g) = 0 := cs (fun _ => g0) g0
-    have k3 := congrArg (subst (fun _ : Unit => subst (fun _ : Unit => g) g)) (show subst i p = (X () : MvPowerSeries Unit R) from h3)
-    rw [ss hi' (fun _ => g1), subst_X (hs fun _ => g1)] at k3
-    rw [← k3]
-    have : (fun j => subst (fun _ : Unit => subst (fun _ : Unit => g) g) (i j : MvPowerSeries Unit R)) = fun _ => 0 := by
-      funext j; rw [k j]; fin_cases j <;> simp
-    rw [this]
-    exact subst_zero_of_constantCoeff_zero hp
-  have gz : g = 0 := by
-    by_contra hg
-    exact hg (inj0 (R := R) (f := g) (q := g) g0 hg gg)
-  have i0z : (i 0 : MvPowerSeries Unit R) = 0 := by
-    have k : subst (fun _ : Unit => g) (i 1 : MvPowerSeries Unit R) = (i 0 : MvPowerSeries Unit R) ^ 2 := ig1 1
-    rw [gz] at k
-    have k0 : subst (fun _ : Unit => (0 : MvPowerSeries Unit R)) (i 1 : MvPowerSeries Unit R) = 0 := subst_zero_of_constantCoeff_zero (hi' 1)
-    rw [k0] at k
-    exact pow_eq_zero_iff (two_ne_zero) |>.1 k.symm
-  -- the projection kills the second coordinate
-  have pz : ∀ a : Fin 2 → MvPowerSeries Unit R, (∀ j, constantCoeff (a j) = 0) → subst ![0, a 0 ^ 2] p = 0 := by
-    intro a ha
-    have k := congrArg (subst (Sum.elim a a)) h2
-    have he := elim0 ha ha
-    have hv := v2 (cs (a := fun k => (X (Sum.inl k) : MvPowerSeries (Fin 2 ⊕ Fin 2) R)) (fun _ => Xc _) hp)
-      (cs (a := fun k => (X (Sum.inr k) : MvPowerSeries (Fin 2 ⊕ Fin 2) R)) (fun _ => Xc _) hp)
-    rw [ss (W R).const he, ss hv he] at k
-    have pa0 : constantCoeff (subst a p) = 0 := cs ha hp
-    have e1 : (fun s => subst (Sum.elim a a) ((W R).F s)) = ![0, a 0 ^ 2] := dbl a ha
-    have e2 : (fun s => subst (Sum.elim a a) ((![subst (fun k => (X (Sum.inl k) : MvPowerSeries (Fin 2 ⊕ Fin 2) R)) p, subst (fun k => X (Sum.inr k)) p] : Fin 2 → _) s))
-        = ![subst a p, subst a p] := by
-      funext s
-      fin_cases s
-      · exact (ss (fun _ => Xc _) he p).trans (by simp only [subst_X (hs he), Sum.elim_inl]; rfl)
-      · exact (ss (fun _ => Xc _) he p).trans (by simp only [subst_X (hs he), Sum.elim_inr]; rfl)
-    rw [e1, e2] at k
-    rw [k]
-    have hg : subst (fun _ : Unit => subst a p) g = subst ![subst a p, subst a p] G.toPowerSeries := by
-      simp only [g]
-      rw [ss hx (fun _ => pa0)]
-      congr 1
-      funext t
-      fin_cases t <;> exact subst_X (hs fun _ => pa0) _
-    rw [← hg, gz, ← coe_substAlgHom (hs fun _ => pa0), map_zero]
-  let q : MvPowerSeries Unit R := subst ![0, x] p
-  have zx : ∀ j, constantCoeff (![0, x] j) = 0 := v2 (map_zero _) (Xc _)
-  have qs : ∀ u : MvPowerSeries Unit R, constantCoeff u = 0 → subst (fun _ : Unit => u) q = subst ![0, u] p := by
-    intro u hu
-    simp only [q]
-    rw [ss zx (fun _ => hu)]
-    congr 1
-    funext t
-    fin_cases t
-    · change subst (fun _ : Unit => u) (0 : MvPowerSeries Unit R) = 0
-      rw [← coe_substAlgHom (hs fun _ => hu), map_zero]
-    · exact subst_X (hs fun _ => hu) _
-  have x2 : constantCoeff (x ^ 2) = 0 := by rw [map_pow, show constantCoeff x = 0 from Xc _]; simp
-  have qz : q = 0 := by
-    have k := qs (x ^ 2) x2
-    rw [show subst ![0, x ^ 2] p = 0 from pz ![x, 0] (v2 (Xc _) (map_zero _))] at k
-    exact inj0 (R := R) (f := x ^ 2) (q := q) x2 (pow_ne_zero 2 PowerSeries.X_ne_zero) k
-  have k := qs (i 1) (hi' 1)
-  rw [qz, ← coe_substAlgHom (hs fun _ => hi' 1), map_zero] at k
-  have h3' : subst i p = (X () : MvPowerSeries Unit R) := h3
-  have ii : i = ![0, i 1] := by
-    funext t; fin_cases t
-    · exact i0z
-    · rfl
-  rw [ii] at h3'
-  exact PowerSeries.X_ne_zero (R := R) (h3'.symm.trans k.symm)
-end witt
-end Aux425206
+open Projector.Arr
 
 theorem OMA.solution : type_of% @OMA.S_mo_425206.main := by
   refine ⟨?_, ?_, ?_⟩
-  · intro R _ n F e b c he hid hl hbc
-    obtain ⟨s, h⟩ := Aux425206.mkSec he hid b c hl hbc
-    exact ⟨s.FG, s.i, s.p, s.isComm, s.summand, h⟩
-  · intro R _ n F G i p h
-    obtain ⟨h1, h2, b, c, h3, h4⟩ := Aux425206.conv F h
-    exact ⟨_, b, c, fun _ => rfl, h1, h2, h3, h4⟩
+  · intro R _ n F e b c he hid hl hcb
+    let E : Projector.Arr R (Fin n) (Fin n) := ⟨e,he.1⟩
+    obtain ⟨i,p,pi,ip⟩ := splitIdem E b c (Projector.Arr.ext hid) hl hcb
+    obtain ⟨G,hG,hs⟩ := transport F E he i p pi ip
+    exact ⟨G,i.v,p.v (),hG,hs,fun j => congrArg (fun t => v t j) ip⟩
+  · intro R _ n F G i p hs
+    exact recover F G i p hs
   · intro R _ _ _
-    exact ⟨Aux425206.W R, rfl, Aux425206.noSummand⟩
+    exact ⟨witt,rfl,noSummand⟩
