@@ -1,58 +1,42 @@
 import OMAStatements.S_mo_299510
-import Mathlib
 
-namespace OMA.P_mo_299510
+-- Problem: mo-299510
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
 open OMA.S_mo_299510
 
-lemma handleT_even (t : ℚ) (k : ℕ) :
+-- Keep the first coordinate: it determines the next odd-genus evaluation.
+private theorem even_handles (t : ℚ) (k : ℕ) :
     (handleT t)^[2 * k] (1, 0) = (2 ^ (2 * k) * t ^ k, 0) := by
   induction k with
   | zero => simp
   | succ k ih =>
-    rw [show 2 * (k + 1) = (2 * k).succ.succ by omega,
-      Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
-    unfold handleT
-    apply Prod.ext
-    · simp only [Nat.mul_add, pow_add, pow_succ]; ring
-    · ring
+    rw [Nat.mul_succ, Function.iterate_succ_apply', Function.iterate_succ_apply', ih]
+    ext <;> simp [handleT, pow_add, pow_succ] <;> ring
 
-lemma handleT_odd (t : ℚ) (k : ℕ) :
-    (handleT t)^[2 * k + 1] (1, 0) = (0, 2 ^ (2 * k + 1) * t ^ k) := by
-  rw [Function.iterate_succ_apply', handleT_even]
-  unfold handleT
-  apply Prod.ext <;> ring
+private theorem zero_handles (g : ℕ) (hg : 2 ≤ g) :
+    (handleT 0)^[g] (1, 0) = (0, 0) := by
+  obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le hg
+  rw [Nat.add_comm, Function.iterate_add_apply]
+  rw [show (handleT 0)^[2] (1, 0) = (0, 0) by simpa using even_handles 0 1]
+  exact Function.iterate_fixed (f := handleT 0) (by simp [handleT]) n
 
-end OMA.P_mo_299510
-
-open OMA.P_mo_299510 OMA.S_mo_299510 in
 theorem OMA.solution : type_of% @OMA.S_mo_299510.main := by
   intro t x y z k
-  refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ⟨rfl, rfl, rfl⟩, ⟨?_, ?_⟩, ?_,
-    ⟨by rw [handleT_even]; rfl, by rw [handleT_odd]; rfl⟩, ?_, ?_⟩
-  · apply Prod.ext <;> simp [mulT] <;> ring
-  · apply Prod.ext <;> simp [mulT] <;> ring
-  · apply Prod.ext <;> simp [mulT]
-  · apply Prod.ext <;> simp [mulT]
+  refine ⟨?_, ?_, ⟨rfl, rfl, rfl⟩, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [mulT, Prod.ext_iff]
+    repeat' first | constructor | ring
   · intro h
-    have h1 := h (0, 1)
-    have h2 := h (1, 0)
-    simp only [counit, mulT, mul_one, mul_zero, add_zero, zero_add] at h1 h2
-    exact Prod.ext h1 h2
-  · apply Prod.ext <;> (apply Prod.ext <;> simp [comulT, mulT, actL] <;> ring)
-  · apply Prod.ext <;> (apply Prod.ext <;> simp [comulT, mulT, actR] <;> ring)
-  · apply Prod.ext
-    · dsimp only [handleT, mulT]; ring
-    · dsimp only [handleT, mulT]; ring
-  · refine ⟨rfl, by simp [handleT, counit], ?_⟩
-    intro g hg
-    rcases Nat.even_or_odd g with ⟨m, hm⟩ | ⟨m, hm⟩
-    · rw [show g = 2 * m by omega, handleT_even]; rfl
-    · have hm1 : 1 ≤ m := by omega
-      rw [hm, handleT_odd]
-      simp [counit, zero_pow (by omega : m ≠ 0)]
-  · refine ⟨⟨rfl, by decide, by apply Prod.ext <;> simp [mulT]⟩,
-      ⟨by apply Prod.ext <;> norm_num [mulT],
-       by apply Prod.ext <;> norm_num [mulT],
-       by apply Prod.ext <;> norm_num [mulT],
-       by apply Prod.ext <;> norm_num⟩⟩
+    exact Prod.ext (by simpa [counit, mulT] using h (0, 1))
+      (by simpa [counit, mulT] using h (1, 0))
+  · simp only [comulT, mulT, actL, actR, Prod.ext_iff]
+    repeat' first | constructor | ring
+  · ext <;> simp only [handleT, mulT] <;> ring
+  · rw [Function.iterate_succ_apply', even_handles]
+    simp [counit, handleT, pow_succ]
+    ring
+  · refine ⟨rfl, ?_, fun g hg => ?_⟩
+    · norm_num [counit, handleT]
+    · rw [zero_handles g hg]
+      rfl
+  · norm_num [mulT, Prod.ext_iff]
