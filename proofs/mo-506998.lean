@@ -1,198 +1,174 @@
 import OMAStatements.S_mo_506998
 
-namespace OMA.S_mo_506998
+-- Problem: mo-506998
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
-open Polynomial
+open Polynomial OMA.S_mo_506998
 
-lemma two0 : (2 : MvPolynomial ℕ (ZMod 2)) = 0 := by
-  have : ((2 : ℕ) : MvPolynomial ℕ (ZMod 2)) = 0 := CharP.cast_eq_zero _ 2
-  exact_mod_cast this
+namespace Tower506998
 
-lemma total_mul (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) : total (p * MvPolynomial.X i) =
-    total p * C (MvPolynomial.X i) + total p * C (MvPolynomial.X i ^ 2) * X := by
-  have : total (MvPolynomial.X i) = C (MvPolynomial.X i) + C (MvPolynomial.X i ^ 2) * X := by
-    simp only [total, MvPolynomial.aeval_X]
-  rw [map_mul, this]; ring
+theorem constants (f : ℤ[X]) : derivative f = 0 ↔ ∃ c, f = C c := by
+  constructor
+  · intro h
+    exact ⟨_, eq_C_of_natDegree_eq_zero (derivative_eq_zero.mp h)⟩
+  · rintro ⟨c, rfl⟩
+    exact derivative_C
 
-lemma Sq_add (k : ℕ) (p q : MvPolynomial ℕ (ZMod 2)) : Sq k (p + q) = Sq k p + Sq k q := by
+theorem boundaries (a : ℤ) (n : ℕ) :
+    (∃ f : ℤ[X], derivative f = C a * X ^ n) ↔ ((n + 1 : ℕ) : ℤ) ∣ a := by
+  constructor
+  · rintro ⟨f, hf⟩
+    refine ⟨f.coeff (n+1), ?_⟩
+    have h := coeff_derivative f n
+    rw [hf, C_mul_X_pow_eq_monomial, coeff_monomial_same] at h
+    simpa only [Nat.cast_add, Nat.cast_one, mul_comm] using h
+  · rintro ⟨b, rfl⟩
+    exact ⟨C b * X ^ (n + 1), by rw [derivative_C_mul_X_pow, mul_comm b, Nat.add_sub_cancel]⟩
+
+theorem cokernel (n : ℕ) :
+    Nonempty ((ℤ ⧸ (AddSubgroup.comap (monomial n : ℤ →ₗ[ℤ] ℤ[X]).toAddMonoidHom
+      (derivative : ℤ[X] →ₗ[ℤ] ℤ[X]).toAddMonoidHom.range)) ≃+ ZMod (n + 1)) := by
+  refine ⟨(QuotientAddGroup.quotientAddEquivOfEq ?_).trans
+    (Int.quotientZMultiplesNatEquivZMod (n + 1))⟩
+  ext a
+  rw [Int.mem_zmultiples_iff, ← boundaries, C_mul_X_pow_eq_monomial]
+  rfl
+
+abbrev P := MvPolynomial ℕ (ZMod 2)
+
+theorem sq_add (n : ℕ) (p q : P) : Sq n (p + q) = Sq n p + Sq n q := by
   simp [Sq]
 
-lemma Sq_zero_mul (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) :
-    Sq 0 (p * MvPolynomial.X i) = Sq 0 p * MvPolynomial.X i := by
-  rw [Sq, total_mul, coeff_add, coeff_mul_C, coeff_mul_X_zero, add_zero]; rfl
+theorem sq_zero (n : ℕ) : Sq n 0 = 0 := by simp [Sq]
 
-lemma Sq_succ_mul (k : ℕ) (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) :
-    Sq (k + 1) (p * MvPolynomial.X i) =
-      Sq (k + 1) p * MvPolynomial.X i + Sq k p * MvPolynomial.X i ^ 2 := by
-  rw [Sq, total_mul, coeff_add, coeff_mul_C, coeff_mul_X, coeff_mul_C]; rfl
+theorem total_C (a : ZMod 2) : total (MvPolynomial.C a) = C (MvPolynomial.C a) := by
+  rw [total, MvPolynomial.aeval_C]
+  rfl
 
-lemma Sq_C (k : ℕ) (a : ZMod 2) : Sq (k + 1) (MvPolynomial.C a) = 0 := by
-  have : total (MvPolynomial.C a) = C (MvPolynomial.C a) := by
-    simp only [total, MvPolynomial.aeval_C]; rfl
-  rw [Sq, this, coeff_C_succ]
+theorem sq_C (a : ZMod 2) (n : ℕ) : Sq (n + 1) (MvPolynomial.C a) = 0 := by
+  simp [Sq, total_C]
 
-lemma Sq0 (p : MvPolynomial ℕ (ZMod 2)) : Sq 0 p = p := by
+theorem sq_mul (n : ℕ) (p : P) (i : ℕ) :
+    Sq (n + 1) (p * MvPolynomial.X i) =
+      Sq (n+1) p * MvPolynomial.X i + Sq n p * MvPolynomial.X i ^ 2 := by
+  simp only [Sq, total, map_mul, MvPolynomial.aeval_X, mul_add, ← mul_assoc,
+    coeff_add, coeff_mul_C, coeff_mul_X]
+
+theorem sq_id (p : P) : Sq 0 p = p := by
   induction p using MvPolynomial.induction_on with
-  | C a =>
-    have : total (MvPolynomial.C a) = C (MvPolynomial.C a) := by
-      simp only [total, MvPolynomial.aeval_C]; rfl
-    rw [Sq, this, coeff_C_zero]
-  | add p q hp hq => rw [Sq_add, hp, hq]
-  | mul_X p i hp => rw [Sq_zero_mul, hp]
-
-lemma m1 (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) : Sq 1 (p * MvPolynomial.X i) =
-    Sq 1 p * MvPolynomial.X i + p * MvPolynomial.X i ^ 2 := by
-  rw [Sq_succ_mul 0, Sq0]
-lemma m2 (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) : Sq 2 (p * MvPolynomial.X i) =
-    Sq 2 p * MvPolynomial.X i + Sq 1 p * MvPolynomial.X i ^ 2 := Sq_succ_mul 1 p i
-lemma m3 (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) : Sq 3 (p * MvPolynomial.X i) =
-    Sq 3 p * MvPolynomial.X i + Sq 2 p * MvPolynomial.X i ^ 2 := Sq_succ_mul 2 p i
-
-lemma n1 (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) : Sq 1 (p * MvPolynomial.X i ^ 2) =
-    Sq 1 p * MvPolynomial.X i ^ 2 := by
-  rw [pow_two, ← mul_assoc, m1, m1]
-  linear_combination (p * MvPolynomial.X i ^ 3) * two0
-lemma n2 (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) : Sq 2 (p * MvPolynomial.X i ^ 2) =
-    Sq 2 p * MvPolynomial.X i ^ 2 + p * MvPolynomial.X i ^ 4 := by
-  rw [pow_two, ← mul_assoc, m2, m2, m1]
-  linear_combination (Sq 1 p * MvPolynomial.X i ^ 3) * two0
-lemma n3 (p : MvPolynomial ℕ (ZMod 2)) (i : ℕ) : Sq 3 (p * MvPolynomial.X i ^ 2) =
-    Sq 3 p * MvPolynomial.X i ^ 2 + Sq 1 p * MvPolynomial.X i ^ 4 := by
-  rw [pow_two, ← mul_assoc, m3, m3, m2]
-  linear_combination (Sq 2 p * MvPolynomial.X i ^ 3) * two0
-
-lemma adem (p : MvPolynomial ℕ (ZMod 2)) : Sq 1 (Sq 1 p) = 0 ∧ Sq 1 (Sq 2 p) = Sq 3 p ∧
-    Sq 2 (Sq 2 p) = Sq 3 (Sq 1 p) := by
-  have h0 : ∀ k, Sq k 0 = 0 := by intro k; simp [Sq]
-  induction p using MvPolynomial.induction_on with
-  | C a => simp [Sq_C 0, Sq_C 1, Sq_C 2, h0]
-  | add p q hp hq =>
-    simp only [Sq_add]
-    exact ⟨by rw [hp.1, hq.1, add_zero], by rw [hp.2.1, hq.2.1], by rw [hp.2.2, hq.2.2]⟩
+  | C a => simp [Sq, total_C]
+  | add p q hp hq => rw [sq_add, hp, hq]
   | mul_X p i hp =>
-    obtain ⟨h1, h2, h3⟩ := hp
-    refine ⟨?_, ?_, ?_⟩
-    · rw [m1, Sq_add, m1, n1, h1]
-      linear_combination (Sq 1 p * MvPolynomial.X i ^ 2) * two0
-    · rw [m2, Sq_add, m1, n1, m3, h1, h2]; ring
-    · rw [m2, Sq_add, m2, n2, m1, Sq_add, m3, n3, h2, h3]; ring
+    unfold Sq total at *
+    rw [map_mul, MvPolynomial.aeval_X, mul_add, ← mul_assoc, coeff_add,
+      coeff_mul_X_zero, add_zero, coeff_mul_C, hp]
 
-lemma sX (i : ℕ) : Sq 1 (MvPolynomial.X i) = MvPolynomial.X i ^ 2 ∧
-    Sq 2 (MvPolynomial.X i) = 0 ∧ Sq 3 (MvPolynomial.X i) = 0 := by
-  have h1 := m1 1 i
-  have h2 := m2 1 i
-  have h3 := m3 1 i
-  have c : ∀ k, Sq (k + 1) 1 = 0 := fun k => by
-    have := Sq_C k 1
-    rwa [MvPolynomial.C_1] at this
-  rw [one_mul] at h1 h2 h3
-  rw [h1, h2, h3, c 0, c 1, c 2]
-  simp
+-- Expanding a final variable twice also handles the squared variable
+-- in the second summand of sq_mul. The repeated terms cancel over F₂.
+theorem relations (p : P) :
+    Sq 1 (Sq 1 p) = 0 ∧ Sq 1 (Sq 2 p) = Sq 3 p ∧
+      Sq 2 (Sq 2 p) = Sq 3 (Sq 1 p) := by
+  induction p using MvPolynomial.induction_on with
+  | C a => simp only [sq_C, sq_zero, and_self]
+  | add p q hp hq =>
+    simp only [sq_add, hp.1, hp.2.1, hp.2.2, hq.1, hq.2.1, hq.2.2, add_zero, and_self]
+  | mul_X p i hp =>
+    simp only [sq_mul, sq_add, sq_id, ← mul_assoc, pow_two, hp.1, hp.2.1, hp.2.2,
+      zero_mul, zero_add, add_zero]
+    grind
 
-lemma y_eq : y = MvPolynomial.X 0 ^ 2 * MvPolynomial.X 1 +
-    MvPolynomial.X 0 * MvPolynomial.X 1 ^ 2 := by
-  rw [y, m1, (sX 0).1]
+theorem sq_X_one (i : ℕ) : Sq 1 (MvPolynomial.X i) = MvPolynomial.X i ^ 2 := by
+  simp only [Sq, total, MvPolynomial.aeval_X, coeff_add, coeff_mul_X, coeff_C_zero,
+    coeff_C_succ, zero_add]
 
-lemma sX2 : Sq 1 (MvPolynomial.X 0 ^ 2) = 0 ∧ Sq 2 (MvPolynomial.X 0 ^ 2) = MvPolynomial.X 0 ^ 4 ∧
-    Sq 3 (MvPolynomial.X 0 ^ 2) = 0 := by
-  rw [pow_two, m1, m2, m3, (sX 0).1, (sX 0).2.1, (sX 0).2.2]
-  refine ⟨?_, by ring, by ring⟩
-  linear_combination (MvPolynomial.X 0 ^ 3) * two0
+theorem sq_X_high (i n : ℕ) : Sq (n + 2) (MvPolynomial.X i) = 0 := by
+  simp only [Sq, total, MvPolynomial.aeval_X, coeff_add, coeff_mul_X, coeff_C_zero,
+    coeff_C_succ, zero_add]
 
-end OMA.S_mo_506998
+theorem y_formula :
+    y = MvPolynomial.X 0 ^ 2 * MvPolynomial.X 1 + MvPolynomial.X 0 * MvPolynomial.X 1 ^ 2 := by
+  rw [y, sq_mul, sq_X_one, sq_id]
 
-open OMA.S_mo_506998 Polynomial in
+theorem y_sq_two :
+    Sq 2 y = MvPolynomial.X 0 ^ 4 * MvPolynomial.X 1 + MvPolynomial.X 0 * MvPolynomial.X 1 ^ 4 := by
+  simp only [y_formula, sq_add, pow_two, ← mul_assoc, sq_mul, sq_id, sq_X_high]
+  grind [sq_X_one]
+
+theorem y_sq_three : Sq 3 y = y ^ 2 := by
+  simp only [y_formula, sq_add, pow_two, ← mul_assoc, sq_mul, sq_id, sq_X_high]
+  grind [sq_X_one]
+
+theorem y_nonzero : Sq 2 y ≠ 0 := by
+  rw [y_sq_two]
+  intro h
+  -- Keep one variable indeterminate to distinguish the two monomials.
+  let ev := MvPolynomial.aeval (R := ZMod 2)
+    (fun i : ℕ => if i = 0 then (X : (ZMod 2)[X]) else 1)
+  have e := congrArg ev h
+  simp [ev] at e
+  have h4 := congrArg (fun p : (ZMod 2)[X] => p.coeff 4) e
+  simp [coeff_X_pow, coeff_X] at h4
+
+section Fibres
+
+variable {A F E B D : Type} [AddCommGroup A] [AddAction A F]
+  [AddCommGroup B] [AddCommGroup D] {p : F → E} {k : E → B}
+  {l : F → D} {t : A →+ D}
+
+theorem fibre_coset (hp : Stage (A := A) p k)
+    (hl : ∀ a f, l (a +ᵥ f) = t a + l f) (f : F) :
+    {b | ∃ g, p g = p f ∧ l g = b} = {b | b - l f ∈ t.range} := by
+  ext b
+  constructor
+  · rintro ⟨g, hg, rfl⟩
+    obtain ⟨a, rfl⟩ := (hp.2 f g).mp hg.symm
+    exact ⟨a, by rw [hl, add_sub_cancel_right]⟩
+  · rintro ⟨a, ha⟩
+    exact ⟨a +ᵥ f, ((hp.2 f _).mpr ⟨a, rfl⟩).symm,
+      (hl a f).trans (eq_sub_iff_add_eq.mp ha)⟩
+
+theorem fibre_zero (hp : Stage (A := A) p k)
+    (hl : ∀ a f, l (a +ᵥ f) = t a + l f) (f : F) :
+    (∃ g, p g = p f ∧ l g = 0) ↔ l f ∈ t.range := by
+  change 0 ∈ {b | ∃ g, p g = p f ∧ l g = b} ↔ _
+  rw [fibre_coset hp hl]
+  simp only [Set.mem_setOf_eq, zero_sub, AddSubgroup.neg_mem_iff]
+
+end Fibres
+
+end Tower506998
+
+open Tower506998
+
 theorem OMA.solution : type_of% @OMA.S_mo_506998.main := by
-  have bd : ∀ (a : ℤ) (n : ℕ), (∃ f : ℤ[X], derivative f = C a * X ^ n) ↔ ((n + 1 : ℕ) : ℤ) ∣ a := by
-    intro a n
-    constructor
-    · rintro ⟨f, hf⟩
-      have := congrArg (fun p => coeff p n) hf
-      simp only [coeff_derivative, coeff_C_mul, coeff_X_pow, if_true, mul_one] at this
-      exact ⟨f.coeff (n + 1), by rw [← this]; push_cast; ring⟩
-    · rintro ⟨b, rfl⟩
-      refine ⟨C b * X ^ (n + 1), ?_⟩
-      rw [derivative_C_mul, derivative_X_pow]
-      simp only [Nat.add_sub_cancel, map_mul]
-      push_cast
-      simp only [map_add, map_natCast, map_one]
-      ring
-  refine ⟨⟨?_, bd, ?_⟩, ⟨fun p => ⟨Sq0 p, adem p⟩, ?_⟩, ⟨y_eq, ?_, ?_, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨constants, boundaries, cokernel⟩, ⟨fun p => ⟨sq_id p, relations p⟩, ?_⟩,
+    ⟨y_formula, (relations _).1, y_sq_two, y_nonzero, y_sq_three⟩, ?_⟩
+  · intro p h
+    rw [(relations p).2.2, h, sq_zero]
+  intro A4 A5 F3 F4 F5 B5 B6 B7 _ _ _ _ _ _ _
+    p4 p5 k4 k5 k6 theta psi h4 h5 ht hs
+  refine ⟨?_, fibre_coset h5 hs, ?_⟩
   · intro f
+    refine ⟨fibre_coset h4 ht f, ?_⟩
+    rw [← fibre_zero h4 ht]
     constructor
-    · intro h
-      exact ⟨f.coeff 0, eq_C_of_derivative_eq_zero h⟩
-    · rintro ⟨c, rfl⟩; exact derivative_C
-  · intro n
-    have e : (AddSubgroup.comap (monomial n : ℤ →ₗ[ℤ] ℤ[X]).toAddMonoidHom
-        (derivative : ℤ[X] →ₗ[ℤ] ℤ[X]).toAddMonoidHom.range) =
-        AddSubgroup.zmultiples ((n + 1 : ℕ) : ℤ) := by
-      ext a
-      rw [Int.mem_zmultiples_iff, ← bd a n, C_mul_X_pow_eq_monomial]
-      rfl
-    rw [e]
-    exact ⟨Int.quotientZMultiplesNatEquivZMod (n + 1)⟩
-  · intro p hp
-    rw [(adem p).2.2, hp]; simp [Sq]
-  · exact (adem _).1
-  · rw [y_eq, Sq_add, m2, n2, sX2.1, sX2.2.1, (sX 0).2.1]; ring
-  · rw [y_eq, Sq_add, m2, n2, sX2.1, sX2.2.1, (sX 0).2.1]
-    intro h
-    have h2 := congrArg (MvPolynomial.coeff (Finsupp.single 0 4 + Finsupp.single 1 1)) h
-    have e1 : (MvPolynomial.X 0 ^ 4 * MvPolynomial.X 1 : MvPolynomial ℕ (ZMod 2)) =
-        MvPolynomial.monomial (Finsupp.single 0 4 + Finsupp.single 1 1) 1 := by
-      rw [MvPolynomial.X_pow_eq_monomial, MvPolynomial.X, MvPolynomial.monomial_mul, one_mul]
-    have e2 : (MvPolynomial.X 0 * MvPolynomial.X 1 ^ 4 : MvPolynomial ℕ (ZMod 2)) =
-        MvPolynomial.monomial (Finsupp.single 0 1 + Finsupp.single 1 4) 1 := by
-      rw [MvPolynomial.X_pow_eq_monomial, MvPolynomial.X, MvPolynomial.monomial_mul, one_mul]
-    have ne : (Finsupp.single 0 1 + Finsupp.single 1 4 : ℕ →₀ ℕ) ≠
-        Finsupp.single 0 4 + Finsupp.single 1 1 := by
-      intro h
-      have := DFunLike.congr_fun h 0
-      simp at this
-    simp only [zero_mul, add_zero, zero_add] at h2
-    rw [e1, e2, MvPolynomial.coeff_add, MvPolynomial.coeff_monomial, MvPolynomial.coeff_monomial,
-      if_pos rfl, if_neg ne] at h2
-    simp at h2
-  · rw [y_eq, Sq_add, m3, n3, sX2.2.2, sX2.2.1, (sX 0).2.2, (sX 0).1]
-    linear_combination (-(MvPolynomial.X 0 ^ 3 * MvPolynomial.X 1 ^ 3)) * two0
-  · intro A4 A5 F3 F4 F5 B5 B6 B7 _ _ _ _ _ _ _ p4 p5 k4 k5 k6 theta psi s4 s5 h5 h6
-    refine ⟨?_, ?_, ?_⟩
-    · intro f
-      constructor
-      · ext b
-        constructor
-        · rintro ⟨g, hg, rfl⟩
-          obtain ⟨a, rfl⟩ := (s4.2 f g).1 hg.symm
-          exact ⟨a, by rw [h5]; abel⟩
-        · rintro ⟨a, ha⟩
-          exact ⟨a +ᵥ f, ((s4.2 _ _).2 ⟨a, rfl⟩).symm, by rw [h5, ha]; abel⟩
-      · constructor
-        · rintro ⟨g, hg⟩
-          obtain ⟨a, ha⟩ := (s4.2 f _).1 hg.symm
-          have := (s5.1 (p5 g)).1 ⟨g, rfl⟩
-          rw [← ha, h5] at this
-          exact ⟨-a, by rw [map_neg]; exact neg_eq_of_add_eq_zero_right this⟩
-        · rintro ⟨a, ha⟩
-          obtain ⟨g, hg⟩ := (s5.1 (-a +ᵥ f)).2 (by rw [h5, map_neg, ha, neg_add_cancel])
-          exact ⟨g, by rw [hg]; exact ((s4.2 _ _).2 ⟨-a, rfl⟩).symm⟩
-    · intro g
-      ext b
-      constructor
-      · rintro ⟨g', hg, rfl⟩
-        obtain ⟨a, rfl⟩ := (s5.2 g g').1 hg.symm
-        exact ⟨a, by rw [h6]; abel⟩
-      · rintro ⟨a, ha⟩
-        exact ⟨a +ᵥ g, ((s5.2 _ _).2 ⟨a, rfl⟩).symm, by rw [h6, ha]; abel⟩
-    · intro g
-      constructor
-      · rintro ⟨g', hg, h0⟩
-        obtain ⟨a, ha⟩ := (s4.2 _ _).1 hg.symm
-        have z1 := (s5.1 (p5 g)).1 ⟨g, rfl⟩
-        have z2 := (s5.1 (p5 g')).1 ⟨g', rfl⟩
-        rw [← ha, h5, z1, add_zero] at z2
-        exact ⟨a, z2, g', ha.symm, by rw [h0]; exact psi.range.zero_mem⟩
-      · rintro ⟨a, _, g', hg, b, hb⟩
-        refine ⟨-b +ᵥ g', ?_, by rw [h6, map_neg, hb, neg_add_cancel]⟩
-        rw [← (s5.2 g' _).2 ⟨-b, rfl⟩, hg]
-        exact ((s4.2 _ _).2 ⟨a, rfl⟩).symm
+    · rintro ⟨g, hg⟩
+      exact ⟨p5 g, hg, (h5.1 _).mp ⟨g, rfl⟩⟩
+    · rintro ⟨f', hf', hk⟩
+      obtain ⟨g, rfl⟩ := (h5.1 _).mpr hk
+      exact ⟨g, hf'⟩
+  · intro g
+    have hz (u : F5) : k5 (p5 u) = 0 := (h5.1 _).mp ⟨u, rfl⟩
+    constructor
+    · rintro ⟨u, hu, hk⟩
+      obtain ⟨a, ha⟩ := (h4.2 _ _).mp hu.symm
+      refine ⟨a, ?_, u, ha.symm, (fibre_zero h5 hs u).mp ⟨u, rfl, hk⟩⟩
+      have he := ht a (p5 g)
+      rw [ha, hz, hz, add_zero] at he
+      exact he.symm
+    · rintro ⟨a, _, u, hu, hk⟩
+      obtain ⟨v, hv, hzero⟩ := (fibre_zero h5 hs u).mpr hk
+      refine ⟨v, ?_, hzero⟩
+      rw [hv]
+      exact ((h4.2 _ _).mpr ⟨a, hu.symm⟩).symm
+
