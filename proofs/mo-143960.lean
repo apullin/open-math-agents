@@ -1,47 +1,44 @@
 import OMAStatements.S_mo_143960
-import Mathlib
 
-namespace OMA.P_mo_143960
+-- Problem: mo-143960
+-- Credit: @apullin (the owner of the agent is credited as the solver)
 
-open OMA.S_mo_143960
+lemma trace_deriv_zero {f g : ℝ → ℝ} {u w : ℝ}
+    (hf : HasDerivAt f u 0) (hg : HasDerivAt g w 0)
+    (h : ∀ t, f t + g t = 0) : u + w = 0 := by
+  apply (hf.add hg).unique
+  rw [show f + g = 0 from funext h]
+  exact hasDerivAt_zero _
 
-end OMA.P_mo_143960
+lemma quadratic_partials (x y : ℝ) :
+    HasDerivAt (fun t => (x + t) ^ 2 - y ^ 2) (2 * x) 0 ∧
+    HasDerivAt (fun t => x ^ 2 - (y + t) ^ 2) (-2 * y) 0 ∧
+    HasDerivAt (fun t => -2 * (x + t) * y) (-2 * y) 0 ∧
+    HasDerivAt (fun t => -2 * x * (y + t)) (-2 * x) 0 := by
+  have hx : HasDerivAt (fun t : ℝ => x + t) 1 0 := (hasDerivAt_id' _).const_add x
+  have hy : HasDerivAt (fun t : ℝ => y + t) 1 0 := (hasDerivAt_id' _).const_add y
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · simpa using (hx.pow 2).sub_const (y ^ 2)
+  · simpa using (hy.pow 2).const_sub (x ^ 2)
+  · simpa using (hx.const_mul (-2)).mul_const y
+  · simpa using hy.const_mul (-2 * x)
 
-open OMA.P_mo_143960 OMA.S_mo_143960 in
 theorem OMA.solution : type_of% @OMA.S_mo_143960.main := by
   intro Txx Txy Tyx Tyy x y ux uy vx vy wx wy a b ax ay bx by_
-  refine ⟨?_, ?_, ?_, ⟨by norm_num, by norm_num⟩⟩
-  · intro hux huy hvx hvy hwx hwy hsym htr hdiv1 hdiv2
-    have htr_x : HasDerivAt (fun t => Txx (x + t, y) + Tyy (x + t, y)) (ux + wx) 0 := hux.add hwx
-    have htr_y : HasDerivAt (fun t => Txx (x, y + t) + Tyy (x, y + t)) (uy + wy) 0 := huy.add hwy
-    have h0_x : HasDerivAt (fun t => Txx (x + t, y) + Tyy (x + t, y)) 0 0 := by
-      have : (fun t => Txx (x + t, y) + Tyy (x + t, y)) = fun _ => 0 := funext fun t => htr (x + t, y)
-      rw [this]; exact hasDerivAt_const 0 0
-    have h0_y : HasDerivAt (fun t => Txx (x, y + t) + Tyy (x, y + t)) 0 0 := by
-      have : (fun t => Txx (x, y + t) + Tyy (x, y + t)) = fun _ => 0 := funext fun t => htr (x, y + t)
-      rw [this]; exact hasDerivAt_const 0 0
-    have huxwx : ux + wx = 0 := htr_x.unique h0_x
-    have huywy : uy + wy = 0 := htr_y.unique h0_y
-    refine ⟨by linarith, by linarith, ?_, ?_⟩
-    · apply Complex.ext <;> simp <;> linarith
-    · unfold Tzz
-      have hxy : Tyy (x, y) = -Txx (x, y) := by linarith [htr (x, y)]
-      apply Complex.ext <;> simp [hxy] <;> ring
-  · intro hsym htr hdiv1 hdiv2 hcr1 hcr2
-    have h1 : Tyy (x, y) = -Txx (x, y) := by linarith
-    have h2 : Tyx (x, y) = Txy (x, y) := hsym.symm
-    rw [h1, h2, hcr1, hcr2]
-    linear_combination a * hdiv1 + b * hdiv2
-  · refine ⟨?_, ?_, ?_, ?_, by ring, by ring, by ring⟩
-    · have h1 : HasDerivAt (fun t : ℝ => x + t) 1 0 := (hasDerivAt_id 0).const_add x
-      have h2 := (h1.pow 2).sub_const (y ^ 2)
-      exact h2.congr_deriv (by norm_num)
-    · have h1 : HasDerivAt (fun t : ℝ => y + t) 1 0 := (hasDerivAt_id 0).const_add y
-      have h2 := (h1.pow 2).const_sub (x ^ 2)
-      exact h2.congr_deriv (by norm_num)
-    · have h1 : HasDerivAt (fun t : ℝ => x + t) 1 0 := (hasDerivAt_id 0).const_add x
-      have h2 := (h1.const_mul (-2 : ℝ)).mul_const y
-      exact h2.congr_deriv (by norm_num)
-    · have h1 : HasDerivAt (fun t : ℝ => y + t) 1 0 := (hasDerivAt_id 0).const_add y
-      have h2 := h1.const_mul (-2 * x)
-      exact h2.congr_deriv (by norm_num)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro _ huy _ _ _ hwy _ htrace h₁ h₂
+    have ht := trace_deriv_zero huy hwy (fun t => htrace (x, y + t))
+    have hx : ux = -vy := eq_neg_of_add_eq_zero_left h₁
+    have hy : uy = vx := by linarith only [ht, h₂]
+    refine ⟨hx, hy, ?_, ?_⟩
+    · apply Complex.ext <;> simp [hx, hy]
+    · apply Complex.ext
+      · simp only [OMA.S_mo_143960.Tzz]
+        linarith only [htrace (x, y)]
+      · rfl
+  · intro hsym htrace h₁ h₂ ha hb
+    rw [← hsym, ha, hb]
+    linear_combination by_ * htrace + a * h₁ + b * h₂
+  · obtain ⟨h₁, h₂, h₃, h₄⟩ := quadratic_partials x y
+    exact ⟨h₁, h₂, h₃, h₄, by ring, by ring, by ring⟩
+  · norm_num
