@@ -1,20 +1,21 @@
 import OMAStatements.S_mo_419659
-import Mathlib
+
+-- Problem: mo-419659
+-- Credit: @apullin
+
+private theorem attained_maximum (f : ℕ → ℕ) (h : ∃ C, ∀ d, f d ≤ C) :
+    ∃ N, ∀ d, f d ≤ f N := by
+  obtain ⟨C, hC⟩ := h
+  have hb : BddAbove (Set.range f) := ⟨C, by rintro _ ⟨d, rfl⟩; exact hC d⟩
+  obtain ⟨N, hN⟩ := Nat.sSup_mem (Set.range_nonempty f) hb
+  refine ⟨N, fun d => ?_⟩
+  rw [hN]
+  exact le_csSup hb (Set.mem_range_self d)
 
 theorem OMA.solution : type_of% @OMA.S_mo_419659.main := by
   constructor
-  · intro f hmono ⟨C, hC⟩
-    have hne : (Set.range f).Nonempty := ⟨f 0, 0, rfl⟩
-    have hbdd : BddAbove (Set.range f) := ⟨C, by rintro _ ⟨d, rfl⟩; exact hC d⟩
-    let M : ℕ := sSup (Set.range f)
-    have hmem : M ∈ Set.range f := Nat.sSup_mem hne hbdd
-    obtain ⟨N, hN⟩ := hmem
-    refine ⟨N, fun d hd ↦ le_antisymm ?_ (hmono hd)⟩
-    rw [hN]
-    exact le_csSup hbdd ⟨d, rfl⟩
+  · intro f hf hb
+    obtain ⟨N, hN⟩ := attained_maximum f hb
+    exact ⟨N, fun d hd => le_antisymm (hN d) (hf hd)⟩
   · intro r
-    constructor
-    · rintro ⟨C, hC⟩
-      exact ⟨C, fun d ↦ by have := hC d; omega⟩
-    · rintro ⟨C, hC⟩
-      exact ⟨C, fun d ↦ by have := hC d; omega⟩
+    simp only [tsub_le_iff_left]
